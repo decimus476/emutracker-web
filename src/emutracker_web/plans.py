@@ -7,6 +7,8 @@ channels_for, download_estimate):
               files ("update what I have": names None).
   Download    every build of the latest release for the operating systems chosen (an entry
               with nothing on disk yet), per channel you follow.
+  Download all  Download for everything you follow on one tab (emulators, launchers or
+              tools) that has nothing on disk yet, per channel.
   Update all  Update for everything you follow that has files. In the data hoard modes
               (collection hoard_lite / hoard) a collection is kept complete instead: every
               build, stable and nightly, (hoard) plus extras.
@@ -114,6 +116,13 @@ def update(backend, store, settings, pairs):
                   backend, store, settings)
             for e, chans in pairs for n in chans
             if ondisk.channel_records(e, backend.root, n)]
+
+
+def download_missing(backend, store, settings, pairs):
+    """Download all (one tab): Download for every channel you follow that has nothing on
+    disk yet - what Update all doesn't cover, as it only brings what you have up to date."""
+    return [s for e, chans in pairs for s in download(backend, store, settings, e, chans)
+            if not ondisk.channel_records(e, backend.root, s.nightly)]
 
 
 def waiting(steps):

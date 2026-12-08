@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Settings page (build step 6): schedule, network path and theme saved in webui.json; the
+"""The Settings page (build step 6): schedule and theme saved in webui.json; the
 GitHub token (write-only); Trim now; Sign out on all devices; when the schedule runs."""
 
 import _env  # noqa: F401  (first: paths and throwaway folders)
@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from emutracker import tracker as T
 from emutracker_web import icons as icons_mod
+from emutracker_web import prefs
 from emutracker_web import schedule as schedule_mod
 from emutracker_web.app import create_app
 from emutracker_web.settings import Settings
@@ -66,7 +67,7 @@ class SettingsTest(unittest.TestCase):
         self.webui = self.config / "web" / "webui.json"
 
     def form(self, **changes):
-        data = {"time": "04:00", "network_path": "", "theme": "auto"}
+        data = {"time": "04:00", "theme": "auto"}
         data.update(changes)
         return data
 
@@ -83,13 +84,12 @@ class SettingsTest(unittest.TestCase):
 
     def test_save(self):
         r = self.client.post("/settings", data=self.form(schedule_on="on", time="03:30", schedule_trim="on",
-                                                          network_path=r"\\NAS\Games", theme="dark"),
+                                                          theme="dark"),
                              headers=ORIGIN)
         self.assertEqual(r.status_code, 303)
         self.assertIn('et_theme=""', r.headers["set-cookie"])     # this browser's own choice goes
         saved = json.loads(self.webui.read_text())
         self.assertEqual(saved["schedule"], {"on": True, "time": "03:30", "trim": True})
-        self.assertEqual(saved["network_path"], r"\\NAS\Games")
         self.assertEqual(saved["theme"], "dark")
         page = self.client.get("/settings?saved=settings").text
         self.assertIn('class="theme-dark"', page)
@@ -108,10 +108,9 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(saved["keep_old"], 2)
 
     def test_problems_shown_and_nothing_saved(self):
-        r = self.client.post("/settings", data=self.form(time="25:99", network_path="a\nb"), headers=ORIGIN)
+        r = self.client.post("/settings", data=self.form(time="25:99"), headers=ORIGIN)
         self.assertEqual(r.status_code, 400)
         self.assertIn("The time of the daily run", r.text)
-        self.assertIn("line breaks", r.text)
         self.assertFalse(self.webui.exists())
 
     def test_needs_origin(self):
@@ -248,6 +247,44 @@ class SettingsTest(unittest.TestCase):
         page = self.client.get("/settings").text
         self.assertIn("Signing in is switched off", page)
         self.assertNotIn("/ask/signout-all", page)
+
+
+class ServerPathsTest(unittest.TestCase):
+    # the maintainer's Unraid server, from /proc/self/mountinfo inside the container
+    UNRAID = (
+        "4811 4802 0:52 /appdata/emutracker-web /config rw,nosuid,nodev,noatime - fuse.shfs shfs rw,user_id=0\n"
+        "4812 4802 0:52 /data/software/emulation /data rw,nosuid,nodev,noatime - fuse.shfs shfs rw,user_id=0\n"
+        "4813 4802 0:30 / /etc/hosts rw,relatime - btrfs /dev/loop2 rw\n")
+
+    def test_unraid_shares(self):
+        self.assertEqual(prefs.server_paths(["/data", "/config"], self.UNRAID),
+                         {"/data": "/mnt/user/data/software/emulation",
+                          "/config": "/mnt/user/appdata/emutracker-web"})
+
+    def test_other_setups_show_nothing(self):
+        other = ("10 1 8:1 /srv/emulation /data rw - ext4 /dev/sda1 rw\n"
+                 "11 1 0:52 /appdata/x /config rw - fuse.mergerfs pool rw\n")
+        self.assertEqual(prefs.server_paths(["/data", "/config"], other), {})
+        self.assertEqual(prefs.server_paths(["/elsewhere"], self.UNRAID), {})
+
+    def test_spaces_in_names(self):
+        line = "1 1 0:52 /data/My\\040Games /data rw - fuse.shfs shfs rw\n"
+        self.assertEqual(prefs.server_paths(["/data"], line), {"/data": "/mnt/user/data/My Games"})
+
+    def test_folders_card(self):
+        folder = _env.temp_dir()
+        data, config = folder / "data", folder / "config"
+        info = (f"1 1 0:52 /data/software/emulation {data} rw - fuse.shfs shfs rw\n"
+                f"2 1 0:52 /appdata/emutracker-web {config} rw - fuse.shfs shfs rw\n")
+        real = prefs.server_paths
+        with mock.patch.object(prefs, "server_paths", lambda folders: real(folders, info)), \
+             mock.patch.object(T, "fetch_release", side_effect=OSError("offline in tests")):
+            app = create_app(Settings(user="admin", password="secret", data_dir=data,
+                                      config_dir=config, auth=False))
+            page = TestClient(app, base_url="http://testserver").get("/settings").text
+        self.assertIn("<code>/mnt/user/data/software/emulation</code>", page)
+        self.assertIn("<code>/mnt/user/appdata/emutracker-web</code>", page)
+        self.assertEqual(page.count("<dt>on the server</dt>"), 2)
 
 
 class ScheduleTest(unittest.TestCase):

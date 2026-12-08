@@ -81,12 +81,11 @@
       <h2 id="h-folders">Folders</h2>
       <dl class="facts">
         <div><dt>Collection</dt><dd><code>{{ data_dir }}</code></dd></div>
+        {% if on_server.get(data_dir) %}<div class="facts-sub"><dt>on the server</dt><dd><code>{{ on_server[data_dir] }}</code></dd></div>{% endif %}
         <div><dt>Settings, token and cache</dt><dd><code>{{ config_dir }}</code></dd></div>
+        {% if on_server.get(config_dir) %}<div class="facts-sub"><dt>on the server</dt><dd><code>{{ on_server[config_dir] }}</code></dd></div>{% endif %}
       </dl>
       <p class="hint">These are set in the container's settings (the volumes), not here.</p>
-      <label class="stack" for="network-path">Network path to the collection</label>
-      <input id="network-path" class="field" type="text" name="network_path" form="settings-form" value="{{ choices.network_path }}" maxlength="300" spellcheck="false" placeholder="\\NAS\Games">
-      <p class="hint">How your computers reach {{ data_dir }}, for example \\NAS\Games on Windows or smb://nas/Games on Linux and macOS. It's offered to copy from each project's files.</p>
     </section>
 
     <section class="panel card" aria-labelledby="h-look">
@@ -125,7 +124,7 @@
   </div>
 
   <div class="savebar">
-    <span class="savebar-note" data-save-note aria-live="polite">{% if saved == "settings" %}Saved.{% elif choices.errors %}Not saved: see above.{% else %}Schedule, network path and theme are saved with Save.{% endif %}</span>
+    <span class="savebar-note" data-save-note aria-live="polite">{% if saved == "settings" %}Saved.{% elif choices.errors %}Not saved: see above.{% else %}Schedule and theme are saved with Save.{% endif %}</span>
     <button type="reset" form="settings-form" class="btn btn-quiet">Discard changes</button>
     <button type="submit" form="settings-form" class="btn btn-go">Save</button>
   </div>

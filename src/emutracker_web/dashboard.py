@@ -177,7 +177,7 @@ def make_tile(backend, checker, icons, downloads, entry, channels) -> Tile:
         t.button, t.button_url, t.button_style = "Update", f"/download/{kind}/{key}", "update"
         t.button_title = "Download the newer versions of your files: " + ", ".join(sorted(outdated))
     elif t.status == "missing" and t.rels:
-        t.button, t.button_url, t.button_style = "Download", f"/ask/download/{kind}/{key}", "update"
+        t.button, t.button_url, t.button_style = "Download", f"/ask/download/{kind}/{key}", "primary"
         t.button_asks, t.button_title = True, "Download every build of the latest release (asks first)"
     else:
         t.button, t.button_title = ("Download", "Nothing to download yet") if t.status == "missing" \

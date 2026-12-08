@@ -217,6 +217,37 @@ class DownloadTest(unittest.TestCase):
         self.assertIn("Everything is up to date", r.text)
         self.assertNotIn("Start updates", r.text)
 
+    def test_download_all_gets_what_you_dont_have_on_one_tab(self):
+        self.have("pcsx2")                                    # has files: Update all's job
+        tool = next(iter(T.table_for("tool")))
+        self.follow({"emulator:pcsx2": "stable", "emulator:dolphin": "stable", f"tool:{tool}": "stable"},
+                    oses=["Windows"])
+        self.start()
+        self.checked()
+        page = self.client.get("/").text
+        self.assertIn('hx-get="/ask/download-all/emulator"', page)
+        r = self.client.get("/ask/download-all/emulator", headers={"HX-Request": "true"})
+        self.assertIn("Download 1 emulator?", r.text)
+        self.assertIn("Dolphin", r.text)
+        self.assertNotIn("PCSX2", r.text)                     # already has files
+        self.assertNotIn(T.table_for("tool")[tool]["name"], r.text)   # another tab
+        self.assertEqual(self.jobs(), [])                     # asking downloads nothing
+        self.client.post("/download-all/emulator", data={"tab": "emulator"}, headers={**ORIGIN, **BOARD})
+        self.wait()
+        self.assertEqual([(j.entry.key, j.state) for j in self.jobs()], [("dolphin", "updated")])
+        self.assertTrue((self.data / "emulators" / "Dolphin" / "Windows" / "app-v2.0-windows-x64.7z").exists())
+        r = self.client.get("/ask/download-all/emulator", headers={"HX-Request": "true"})
+        self.assertIn("Nothing new to download", r.text)
+        self.assertIn("Download all (emulators): 1 job queued", "\n".join(self.app.state.activity.last()))
+
+    def test_download_all_needs_something_followed_here(self):
+        self.follow({"emulator:pcsx2": "stable"})
+        self.start()
+        page = self.client.get("/tools").text
+        self.assertRegex(page, r'<button type="button" class="btn btn-primary" disabled[^>]*>Download all</button>')
+        self.assertEqual(self.client.get("/ask/download-all/nope").status_code, 404)
+        self.assertEqual(self.client.post("/download-all/emulator").status_code, 403)    # origin check
+
     # -- pause, resume, cancel --
     def test_pause_and_resume(self):
         folder = self.have()

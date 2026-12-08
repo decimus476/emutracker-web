@@ -392,6 +392,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                     token_result=token.result, token_checking=token.checking,
                     token_url=T.token_create_url(), token_env_name=T.TOKEN_ENV,
                     data_dir=str(settings.data_dir), config_dir=str(settings.config_dir),
+                    on_server=prefs.server_paths([settings.data_dir, settings.config_dir]),
                     about=prefs.about(backend))
 
     @app.get("/settings")
@@ -513,6 +514,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         return dict(b=b, kind=kind, page_url=href, title=title, filters=dashboard.FILTERS,
                     strip=dashboard.status_strip(backend, checker, clock),
                     followed_any=bool(b.tiles) or bool(backend.followed()),
+                    followed_here=bool(backend.followed_entries(kind)),
                     follow_saved=backend.follow_saved(),
                     **side_context())
 
@@ -622,6 +624,40 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         start(steps)          # the same list the question showed: only what has something to get
         activity.add(f"Update all: {len(steps)} job{'' if len(steps) == 1 else 's'} queued")
         return after_change(request, tab, q, filter)
+
+    @app.get("/ask/download-all/{kind}")
+    def ask_download_all(request: Request, kind: str):
+        if kind not in KINDS:
+            return PlainTextResponse("No such list.", status_code=404)
+        settings_ = backend.download_settings()
+        steps = plans.waiting(plans.download_missing(backend, checker.store, settings_,
+                                                     backend.followed_entries(kind)))
+        what, back = KINDS[kind][1].lower(), KINDS[kind][0]
+        if not steps:
+            return ask(request, "Nothing new to download", [], [
+                f"Every one of the {what} you follow has files already. Update all gets their "
+                f"newer versions; Follow is where you choose more."], [], no="Close", back=back)
+        n = len({s.entry.id for s in steps})
+        oses = ", ".join(settings_["oses"]) or "no operating systems"
+        text = [f"Every build of the latest release for {oses}, for the {what} you follow that "
+                f"you don't have yet. " + size_text(steps, settings_),
+                "Extra files (source code, debug symbols...) are " +
+                ("included." if settings_["collection"] == "hoard" else "skipped.")]
+        return ask(request, f"Download {n} {what[:-1] if n == 1 else what}?", steps, text,
+                   [{"url": f"/download-all/{kind}", "label": "Start downloads", "style": "primary", "fields": {}}],
+                   back=back)
+
+    @app.post("/download-all/{kind}")
+    def download_all(request: Request, kind: str, tab: str = Form(""), q: str = Form(""),
+                     filter: str = Form("all")):
+        if kind not in KINDS:
+            return PlainTextResponse("No such list.", status_code=404)
+        settings_ = backend.download_settings()
+        steps = plans.waiting(plans.download_missing(backend, checker.store, settings_,
+                                                     backend.followed_entries(kind)))
+        start(steps)
+        activity.add(f"Download all ({KINDS[kind][1].lower()}): {len(steps)} job{'' if len(steps) == 1 else 's'} queued")
+        return after_change(request, tab or kind, q, filter)
 
     @app.get("/ask/download/{kind}/{key}")
     def ask_download(request: Request, kind: str, key: str):

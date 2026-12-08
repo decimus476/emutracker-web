@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Settings page (build step 6): the schedule, the network path and the theme, saved
-together in webui.json; the GitHub token (write-only, in Emu Tracker's own token file, shared
-with the command line); disk space and Trim now; the account; about.
+"""The Settings page (build step 6): the schedule and the theme, saved together in
+webui.json; the GitHub token (write-only, in Emu Tracker's own token file, shared with the command line); disk space and Trim now; the account; about.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from emutracker import tracker as T
 from . import __version__, schedule
 
 THEMES = {"light": "Light", "dark": "Dark", "auto": "Match my device"}
-PATH_MAX = 300
 TOKEN = re.compile(r"[A-Za-z0-9_]{20,255}")
 
 
@@ -25,7 +23,6 @@ TOKEN = re.compile(r"[A-Za-z0-9_]{20,255}")
 class Prefs:
     """What the form shows and saves."""
     schedule: dict
-    network_path: str
     theme: str
     errors: list = field(default_factory=list)
 
@@ -35,14 +32,9 @@ def theme_of(data) -> str:
     return t if t in THEMES else "auto"
 
 
-def network_path_of(data) -> str:
-    p = data.get("network_path") if isinstance(data, dict) else None
-    return p.strip()[:PATH_MAX] if isinstance(p, str) else ""
-
-
 def current(backend) -> Prefs:
     data = backend.webui()
-    return Prefs(schedule.choices(data), network_path_of(data), theme_of(data))
+    return Prefs(schedule.choices(data), theme_of(data))
 
 
 def from_form(form) -> Prefs:
@@ -51,20 +43,13 @@ def from_form(form) -> Prefs:
     if not schedule.TIME.fullmatch(when):
         errors.append("The time of the daily run: hours and minutes, like 04:00.")
         when = schedule.DEFAULTS["time"]
-    path = (form.get("network_path") or "").strip()
-    if len(path) > PATH_MAX:
-        errors.append(f"The network path is too long (at most {PATH_MAX} characters).")
-        path = path[:PATH_MAX]
-    if any(ord(c) < 32 for c in path):
-        errors.append("The network path can't contain line breaks or tabs.")
-        path = re.sub(r"[\x00-\x1f]", "", path)
     theme = form.get("theme") if form.get("theme") in THEMES else "auto"
     return Prefs({"on": form.get("schedule_on") == "on", "time": when,
-                  "trim": form.get("schedule_trim") == "on"}, path, theme, errors)
+                  "trim": form.get("schedule_trim") == "on"}, theme, errors)
 
 
 def save(backend, prefs: Prefs):
-    backend.save_webui(schedule=prefs.schedule, network_path=prefs.network_path, theme=prefs.theme)
+    backend.save_webui(schedule=prefs.schedule, theme=prefs.theme)
 
 
 # -- the GitHub token --
@@ -126,6 +111,38 @@ class Token:
 
 
 # -- disk space --
+UNRAID_SHARES = "/mnt/user"         # where Unraid mounts its share file system (shfs)
+
+
+def _unescape(text):
+    """mountinfo writes spaces and the like as \\040 (octal)."""
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text)
+
+
+def server_paths(folders, mountinfo=None):
+    """{folder: the same folder on the server} for the folders that are mounted from Unraid's
+    shares: Docker doesn't tell a container the server's side of a volume, but Linux lists
+    which folder of a file system is mounted where (/proc/self/mountinfo), and Unraid's
+    shares are one file system ("shfs") at /mnt/user. Other setups: nothing (no guessing)."""
+    if mountinfo is None:
+        try:
+            with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+                mountinfo = f.read()
+        except OSError:
+            return {}
+    wanted = {str(f).rstrip("/") or "/": str(f) for f in folders}
+    found = {}
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        if " - " not in line or len(fields) < 5:
+            continue
+        fstype = line.split(" - ", 1)[1].split()[0]
+        root, point = _unescape(fields[3]), _unescape(fields[4])
+        if point in wanted and fstype == "fuse.shfs" and root.startswith("/"):
+            found[wanted[point]] = UNRAID_SHARES + (root if root != "/" else "")
+    return found
+
+
 def about(backend):
     cache = T.app_dirs()[1] / "definitions.json"
     try:

@@ -57,7 +57,7 @@ accounts. Reaching it from outside the home is left to the owner's VPN or revers
   would lock the owner out too.
 - **Settings:** everything the web UI chooses is in its own file, `/config/web/webui.json`: what
   you follow, OSes, Linux formats, CPU types, old versions to keep, collection mode, per-entry
-  channels, schedule, theme, network path. Not `selection.json` (the command line's) or `gui.json`
+  channels, schedule, theme. Not `selection.json` (the command line's) or `gui.json`
   (the desktop app's). What you follow and each entry's channel are one setting:
   `"follow": {"emulator:dolphin": "both", "tool:retool": "stable", ...}` (stable / nightly /
   both). **Until it's saved** (the Follow page, step 4), the dashboard follows what's already in
@@ -120,9 +120,9 @@ Downloads.
     its own screen, with a bottom tab bar.
   - **Notes** opens a window like the app's: name, version and release date, "Project:" with a
     link to the project page, the release notes (Stable / Nightly tabs when following both).
-  - **Files** opens a side panel: the folder's network path with **Copy path** (a browser can't
-    open a file manager; the path is set in Settings), and each current and archived file with
-    Download (to this computer).
+  - **Files** opens a side panel: where the files are in the collection (`emulators/PCSX2`), and
+    each current and archived file with Download (to this computer). No network path or Copy
+    path (decided 2026-12-08: the owner knows where the share is).
   - **Cancel** on a download asks first, with Keep downloading / Pause instead / Cancel download.
   - **Problem banners:** the collection folder is missing; the desktop app is working on the
     collection (the lock); GitHub's hourly limit (with a link to add a token).
@@ -153,7 +153,7 @@ Downloads.
   collection mode (normal / hoard lite / hoard) and old versions to keep. Channels are chosen only
   here.
 - **Settings:** Schedule, Disk space (Trim now, asks first), GitHub token (write-only, never shown
-  again), Folders (read-only, plus the network path), Appearance, Account (set in the container;
+  again), Folders (read-only), Appearance, Account (set in the container;
   Sign out on all devices), About (versions, licence).
 - **Sign in:** logo, title, username, password, Remember me for 30 days.
 
@@ -196,7 +196,8 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
         project and its latest files, or direct download links with a system each); a project
         already on the list is pointed out; Remove asks first and leaves the files. Entries
         added or removed by the desktop app or the command line show up on the next page load.
-  - [x] **6. Settings** and the built-in schedule (trim, token, network path, theme, account).
+  - [x] **6. Settings** and the built-in schedule (trim, token, theme, account; the network
+        path was dropped after it was built: the owner knows where the share is).
         As in the mock-up. The schedule is off until switched on (04:00 then); a run does what
         Update all does, at the set time in the container's `TZ` (UTC without it; `tzdata` is
         installed, so any zone works), once a day; a run missed by up to an hour (the server

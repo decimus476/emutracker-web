@@ -6,6 +6,12 @@
   <section class="dash-main">
     <div class="strip panel">
       {% include "_status.html" %}
+      {% if followed_here %}
+      <a class="btn btn-primary" href="/ask/download-all/{{ kind }}" hx-get="/ask/download-all/{{ kind }}"
+         hx-target="#modal" hx-swap="innerHTML" title="Download everything you follow here that you don't have yet (asks first)">Download all</a>
+      {% else %}
+      <button type="button" class="btn btn-primary" disabled title="Follow some {{ title|lower }} first (Follow page)">Download all</button>
+      {% endif %}
       {% if followed_any %}
       <a class="btn btn-go" href="/ask/update-all?kind={{ kind }}" hx-get="/ask/update-all?kind={{ kind }}"
          hx-target="#modal" hx-swap="innerHTML" title="Download the newer versions of everything you follow (asks first)">Update all</a>
@@ -13,7 +19,7 @@
       <button type="button" class="btn btn-go" disabled title="Follow something first">Update all</button>
       {% endif %}
       <form method="post" action="/check" hx-post="/check" hx-include="#controls" hx-target="#board" hx-swap="outerHTML">
-        <button type="submit" class="btn btn-dark" title="Check every entry you follow for a new release">Check now</button>
+        <button type="submit" class="btn btn-check" title="Check every entry you follow for a new release">Check now</button>
       </form>
     </div>
 

@@ -42,6 +42,8 @@
   --green-edge: #1b6131;
   --blue: #2f5fb5;
   --purple: #5a4fa6;
+  --check: #5a4fa6;
+  --check-edge: #3e3578;
   --update: #efb425;
   --update-edge: #a77808;
   --quiet: #5d5d6a;
@@ -231,6 +233,8 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
 .btn-dark { background: var(--btn); border-color: var(--btn-edge); color: var(--btn-ink); }
 .btn-go { background: var(--green); border-color: var(--green-edge); color: #ffffff; }
 .btn-go:disabled { opacity: 0.55; }
+.btn-primary:disabled { opacity: 0.55; }
+.btn-check { background: var(--check); border-color: var(--check-edge); color: #ffffff; }
 .btn-update { background: var(--update); border-color: var(--update-edge); color: var(--on-yellow); }
 .btn-update:disabled { opacity: 0.7; }
 .btn-off, .btn-dark:disabled { background: var(--off); border-color: var(--edge); color: var(--off-ink); }
@@ -518,7 +522,7 @@ tr.just-added td { background: var(--panel); box-shadow: inset 0 2px 0 var(--acc
 .own-unsaved { margin: 0; }
 
 /* ---- Settings ---- */
-.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }  /* cards in a row share its height */
 .card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .card h2 { margin: 0; font-size: 17px; color: var(--accent); }
 .card p { margin: 0; }
@@ -534,6 +538,7 @@ tr.just-added td { background: var(--panel); box-shadow: inset 0 2px 0 var(--acc
 .facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .facts dt, .facts dd { margin: 0; }
 .facts code { overflow-wrap: anywhere; }
+.facts .facts-sub { margin-top: -4px; padding-left: 14px; color: var(--muted); font-size: 13px; }
 .status-box { background: var(--field); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px; justify-content: space-between; }
 .status-box form { margin: 0; }
 .good { color: var(--green); }
