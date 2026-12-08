@@ -85,6 +85,12 @@ jobs:
           [ "$(docker exec web sh -c 'stat -c %u /proc/1')" = 1000 ]
           docker rm -f web
 
+      - name: The container's log (when the smoke test fails)
+        if: failure()
+        run: |
+          docker ps -a --filter name=web
+          docker logs web || true
+
       - name: Version for the image tag (v0.1.0 -> 0.1.0)
         id: ver
         if: startsWith(github.ref, 'refs/tags/v')
