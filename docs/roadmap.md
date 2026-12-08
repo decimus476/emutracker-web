@@ -146,9 +146,12 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
 ## Work, in order
 
 - [ ] **0.1.0** - the first version, in steps on `main`, each tested and committed on its own.
-  - [ ] **1. Skeleton:** FastAPI app, sign-in (sessions, remember me, lock-out, origin check),
+  - [x] **1. Skeleton:** FastAPI app, sign-in (sessions, remember me, lock-out, origin check),
         top bar with light / dark, Dockerfile on `emutracker:1.7.1`, entrypoint (PUID / PGID,
-        password required), CI (tests + image for x86-64 and ARM64), Dependabot.
+        password required), CI (tests + image for x86-64 and ARM64; `:dev` from every push to
+        main), Dependabot. Tried on Unraid from a custom template (2026-12-08): sign-in, lock-out,
+        theme, remember me across a restart, files owned by PUID / PGID, no start without a
+        password.
   - [ ] **2. Dashboard (read-only):** the real list, release checks, status, versions on disk,
         icons, search and filters, Notes.
   - [ ] **3. Downloads:** the copied queue, live progress (SSE), pause / resume / cancel, Update
