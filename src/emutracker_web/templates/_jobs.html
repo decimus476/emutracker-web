@@ -1,0 +1,55 @@
+{% if not jobs %}
+<p class="side-empty">Nothing downloading.</p>
+{% else %}
+{% if finished %}
+<form class="jobs-clear" method="post" action="/jobs/clear" hx-post="/jobs/clear" hx-swap="none">
+  <button type="submit" class="btn btn-small">Clear finished</button>
+</form>
+{% endif %}
+<ul class="jobs">
+  {% for j in jobs %}
+  {% set f = j.current %}
+  <li class="job">
+    <div class="job-top">
+      <span class="job-name">{{ j.title }}</span>
+      <span class="job-state state-{{ j.state|replace(' ', '-') }}">{{ j.state_label }}</span>
+    </div>
+    <span class="job-file">{{ f.name if f else j.label }}</span>
+    {% if j.state == "running" and f and f.total %}
+    <progress max="1000" value="{{ (f.done * 1000 // f.total) if f.total else 0 }}" aria-label="{{ f.name }}"></progress>
+    {% elif j.state == "running" %}
+    <progress aria-label="Starting"></progress>
+    {% elif j.state in ("updated", "up to date", "unpacked") %}
+    <progress class="done" max="1" value="1" aria-hidden="true"></progress>
+    {% endif %}
+    <div class="job-bottom">
+      <span class="job-detail">
+        {%- if j.state == "running" and f -%}
+          {{ human(f.done) }}{% if f.total %} of {{ human(f.total) }}{% endif %}{% if j.files|length > 1 %} · file {{ j.files|length }}{% endif %}
+        {%- elif j.state == "queued" -%}Waiting for its turn
+        {%- elif j.state == "paused" -%}Paused · the partial download is kept
+        {%- elif j.detail -%}{{ j.detail }}
+        {%- elif j.state == "updated" -%}{{ j.files|length }} file{{ "" if j.files|length == 1 else "s" }} · older versions moved to _archive
+        {%- endif -%}
+      </span>
+      {% if j.active and not j.stopping %}
+      {% if j.state == "paused" %}
+      <form method="post" action="/jobs/{{ j.id }}/resume" hx-post="/jobs/{{ j.id }}/resume" hx-swap="none">
+        <button type="submit" class="btn btn-small">Resume</button>
+      </form>
+      {% else %}
+      <form method="post" action="/jobs/{{ j.id }}/pause" hx-post="/jobs/{{ j.id }}/pause" hx-swap="none">
+        <button type="submit" class="btn btn-small" title="The partial download is kept, and Resume carries on">Pause</button>
+      </form>
+      {% endif %}
+      <a class="btn btn-small" href="/ask/cancel/{{ j.id }}" hx-get="/ask/cancel/{{ j.id }}" hx-target="#modal" hx-swap="innerHTML">Cancel</a>
+      {% elif j.state in ("failed", "no disk space") %}
+      <form method="post" action="/jobs/{{ j.id }}/resume" hx-post="/jobs/{{ j.id }}/resume" hx-swap="none">
+        <button type="submit" class="btn btn-small" title="A partial download carries on from where it stopped">Retry</button>
+      </form>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

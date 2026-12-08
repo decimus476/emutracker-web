@@ -65,13 +65,68 @@
     else notes.querySelectorAll("[data-notes-panel]").forEach(scrollToChangelog);
   }
 
-  // htmx put the notes into the dialog: open it
+  // htmx put the notes (or a question) into the dialog: name it after its heading, open it
   document.addEventListener("htmx:afterSwap", function (e) {
     var target = e.detail && e.detail.target;
     if (target && target.id === "modal") {
+      var heading = target.querySelector("h2");
+      if (heading) {
+        heading.id = "modal-title";
+        target.setAttribute("aria-labelledby", "modal-title");
+      }
       if (!target.open) target.showModal();
       setUpNotes(target);
     }
+  });
+
+  // a question's answer was sent: close the window
+  document.addEventListener("htmx:afterRequest", function (e) {
+    var form = e.detail && e.detail.elt && e.detail.elt.closest && e.detail.elt.closest("[data-close-modal]");
+    var modal = document.getElementById("modal");
+    if (form && modal && modal.open) modal.close();
+  });
+
+  // ---- The Downloads column: its two tabs, and live updates from the server ----
+  document.addEventListener("click", function (e) {
+    var tab = e.target.closest("[data-side-tab]");
+    if (!tab) return;
+    var side = tab.closest(".side");
+    side.querySelectorAll("[data-side-tab]").forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+    if (tab.getAttribute("data-side-tab") === "activity") scrollLogDown();
+  });
+
+  function scrollLogDown() {
+    var log = document.getElementById("activity");
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+
+  function fill(id, html) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.innerHTML = html;
+    if (window.htmx) window.htmx.process(el);
+    if (id === "activity" && atBottom) scrollLogDown();
+  }
+
+  // Server-Sent Events: the server sends the Downloads list and the activity log again when
+  // they change. The browser reconnects by itself when the connection ends.
+  document.addEventListener("DOMContentLoaded", function () {
+    if (!document.querySelector("[data-live]") || !window.EventSource) return;
+    var source = new EventSource("/events");
+    source.addEventListener("jobs", function (e) {
+      var data = JSON.parse(e.data);
+      fill("jobs", data.html);
+      var count = document.getElementById("jobs-count");
+      if (count) count.textContent = data.active ? " (" + data.active + ")" : "";
+    });
+    source.addEventListener("activity", function (e) {
+      fill("activity", JSON.parse(e.data).html);
+    });
   });
 
   // the notes as a page of their own (without htmx)

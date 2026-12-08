@@ -22,7 +22,8 @@ def main() -> int:
     print(f"emutracker-web {__version__} on port {settings.port}", flush=True)
     uvicorn.run(create_app(settings, background=True), host="0.0.0.0", port=settings.port,
                 proxy_headers=False,   # the app does it (create_app), with the trusted proxies
-                server_header=False, log_level="info")
+                server_header=False, log_level="info",
+                timeout_graceful_shutdown=3)   # the live updates (/events) never end by themselves
     return 0
 
 

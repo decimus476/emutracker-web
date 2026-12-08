@@ -1,0 +1,29 @@
+<div class="ask">
+  <h2 class="ask-title">{{ question }}</h2>
+  {% if steps %}
+  <ul class="ask-list">
+    {% for s in steps %}
+    <li>
+      <strong>{{ s.title }}</strong>
+      <span class="muted">{% if s.have %}{{ s.have }} → {% endif %}{{ s.to or "not checked yet" }}</span>
+      <span class="ask-size">{% if s.known %}{{ s.files }} file{{ "" if s.files == 1 else "s" }}{% if s.size %} · {{ human(s.size) }}{% endif %}{% else %}size not known{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% for p in text %}<p>{{ p }}</p>{% endfor %}
+  <div class="ask-buttons">
+    {% if modal %}
+    <form method="dialog"><button class="btn btn-ghost">{{ no }}</button></form>
+    {% else %}
+    <a class="btn btn-ghost" href="{{ back }}">{{ no }}</a>
+    {% endif %}
+    {% for b in buttons %}
+    <form method="post" action="{{ b.url }}" hx-post="{{ b.url }}" hx-include="#controls"
+          hx-target="#board" hx-swap="outerHTML" data-close-modal>
+      {% for k, v in b.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button type="submit" class="btn btn-{{ b.style }}">{{ b.label }}</button>
+    </form>
+    {% endfor %}
+  </div>
+</div>

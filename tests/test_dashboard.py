@@ -195,7 +195,8 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("On disk <strong>v1.0</strong>", t)
         self.assertIn('Latest <strong title="v2.0">v2.0</strong>', t)
         self.assertNotIn('class="tag', t)        # no tag while an update waits
-        self.assertRegex(t, r'class="btn btn-update" disabled[^>]*>Update<')
+        self.assertIn('action="/download/emulator/pcsx2"', t)
+        self.assertRegex(t, r'class="btn btn-update" title="Download the newer[^>]*>Update<')
 
     def test_up_to_date(self):
         self.have("pcsx2", stable={"Windows/app-v2.0-windows-x64.7z": "v2.0"})
@@ -212,6 +213,8 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("Checking…", self.tile(html, "PCSX2"))
         self.assertIn('hx-trigger="every 3s"', html.split(">", 1)[0] + ">")
         self.app.state.checker.check_stale(self.app.state.backend.followed_entries())
+        self.wait()
+        self.board()             # may start an icon fetch, which also keeps the refresh going
         self.wait()
         html = self.board()
         self.assertNotIn("Checking…", html)

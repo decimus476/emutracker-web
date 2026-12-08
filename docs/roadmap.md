@@ -169,8 +169,10 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
   - [x] **2. Dashboard (read-only):** the real list, release checks, status, versions on disk,
         icons, search and filters, Notes. Also Check now and Retry; Update all, Update /
         Download, Files and the Downloads column are there but greyed out until their steps.
-  - [ ] **3. Downloads:** the copied queue, live progress (SSE), pause / resume / cancel, Update
-        all (asks first), Retry, the activity log.
+  - [x] **3. Downloads:** the copied queue, live progress (SSE), pause / resume / cancel, Update
+        all (asks first), Retry, the activity log. Download (nothing on disk yet) asks first
+        too; download settings come from `webui.json` (defaults until step 6). Tried live with a
+        real download (extract-xiso, Linux) on 2026-12-08.
   - [ ] **4. Follow page** and `webui.json`.
   - [ ] **5. Your own entries:** the mock-up approved first, then Add (GitHub, GitLab,
         Codeberg / Forgejo / Gitea, SourceForge or direct links) and Remove. Needs an Emu Tracker

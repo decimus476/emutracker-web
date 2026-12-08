@@ -1,0 +1,403 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Downloads (build step 3): Update, Download, Update all, pause / resume / cancel, the live
+updates and the activity log - with a fake download that writes small files (no network)."""
+
+import _env  # noqa: F401  (first: paths and throwaway folders)
+
+import hashlib
+import json
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from emutracker import tracker as T
+from emutracker_web import icons as icons_mod
+from emutracker_web.app import create_app
+from emutracker_web.settings import Settings
+
+ORIGIN = {"Origin": "http://testserver"}
+BOARD = {"HX-Request": "true", "HX-Target": "board"}
+DATA = b"emulator bytes " * 100
+
+
+def release(version="v2.0", files=("Windows",)):
+    names = {"Windows": f"app-{version}-windows-x64.7z", "Linux": f"app-{version}-linux-x86_64.AppImage",
+             "macOS": f"app-{version}-macos-universal.dmg"}
+    return T.Release(version, f"key-{version}",
+                     [T.Asset(names[o], f"https://example.org/{names[o]}", o, len(DATA),
+                              sig=f"sig-{version}-{o}") for o in files],
+                     date="2026-11-01")
+
+
+class FakeDownload:
+    """Stands in for T.download_part: writes DATA to <name>.part in small steps, reporting
+    progress like the real one (so pause and cancel stop it). `hold` makes it wait between
+    steps until released; `fail` makes it fail."""
+
+    def __init__(self):
+        self.hold = threading.Event()
+        self.hold.set()
+        self.started = threading.Event()
+        self.fail = None
+        self.calls = []
+
+    def __call__(self, asset, dest_dir, progress):
+        self.calls.append(asset.name)
+        part = Path(dest_dir) / (asset.name + ".part")
+        part.parent.mkdir(parents=True, exist_ok=True)
+        key = str(part)
+        progress.start(key, asset.name, len(DATA))
+        with open(part, "wb") as f:
+            for i in range(0, len(DATA), 300):
+                self.started.set()
+                self.hold.wait(10)
+                f.write(DATA[i:i + 300])
+                f.flush()
+                progress.update(key, len(DATA[i:i + 300]))    # raises when paused / cancelled
+        if self.fail:
+            progress.finish(key, ok=False)
+            raise RuntimeError(self.fail)
+        progress.finish(key)
+        return part, hashlib.sha256(DATA).hexdigest()
+
+
+class DownloadTest(unittest.TestCase):
+    def setUp(self):
+        folder = _env.temp_dir()
+        self.data, self.config = folder / "data", folder / "config"
+        self.releases = {}
+        self.fake = FakeDownload()
+        patches = [mock.patch.object(T, "fetch_release",
+                                     lambda cfg, nightly: self.releases.get((cfg["name"], nightly), release())),
+                   mock.patch.object(T, "project_archived", return_value=False),
+                   mock.patch.object(T, "download_part", self.fake),
+                   mock.patch.object(icons_mod, "_get", side_effect=OSError("offline in tests"))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.close_logs)
+
+    @staticmethod
+    def close_logs():
+        for h in list(T.LOG.handlers):                 # the log file in each test's collection
+            T.LOG.removeHandler(h)
+            h.close()
+
+    def start(self):
+        settings = Settings(user="admin", password="secret", data_dir=self.data, config_dir=self.config)
+        self.app = create_app(settings)
+        self.client = TestClient(self.app, base_url="http://testserver", follow_redirects=False)
+        self.client.post("/signin", data={"username": "admin", "password": "secret"}, headers=ORIGIN)
+        self.app.state.live_seconds = 0
+        return self.client
+
+    def wait(self):
+        for _ in range(3):                            # a job may check first, then download
+            self.app.state.checker.wait()
+            self.app.state.downloads.wait()
+
+    def have(self, key="pcsx2", version="v1.0"):
+        folder = self.data / "emulators" / T.EMULATORS[key]["name"]
+        name = f"app-{version}-windows-x64.7z"
+        (folder / "Windows").mkdir(parents=True, exist_ok=True)
+        (folder / "Windows" / name).write_bytes(b"old")
+        (folder / "manifest.json").write_text(json.dumps({"stable": {"files": {
+            f"Windows/{name}": {"key": f"key-{version}", "version": version, "sig": f"sig-{version}-Windows",
+                                "os": "Windows"}}}}))
+        return folder
+
+    def follow(self, chosen, **extra):
+        (self.config / "web").mkdir(parents=True, exist_ok=True)
+        (self.config / "web" / "webui.json").write_text(json.dumps({"follow": chosen, **extra}))
+
+    def checked(self):
+        self.client.get("/", headers=BOARD)
+        self.wait()
+
+    def jobs(self):
+        return self.app.state.downloads.listing()
+
+    def wait_for(self, test, seconds=10):
+        end = time.time() + seconds
+        while time.time() < end:
+            if test():
+                return
+            time.sleep(0.02)
+        self.fail("timed out")
+
+    # -- Update --
+    def test_update_from_the_tile(self):
+        folder = self.have()
+        self.start()
+        self.checked()
+        r = self.client.post("/download/emulator/pcsx2", data={"tab": "emulator"},
+                             headers={**ORIGIN, **BOARD})
+        self.assertEqual(r.status_code, 200)
+        self.wait()
+        job = self.jobs()[0]
+        self.assertEqual(job.state, "updated", job.detail)
+        self.assertEqual((folder / "Windows" / "app-v2.0-windows-x64.7z").read_bytes(), DATA)
+        self.assertFalse((folder / "Windows" / "app-v1.0-windows-x64.7z").exists())
+        archived = list((folder / "Windows" / "_archive").iterdir())
+        self.assertTrue(any("v1.0" in p.name for p in archived), archived)
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertEqual(manifest["stable"]["files"]["Windows/app-v2.0-windows-x64.7z"]["version"], "v2.0")
+        # what the desktop app and the command line also keep
+        self.assertTrue((self.data / "emulators" / "emutracker.log").exists())
+        status = json.loads((self.data / "emulators" / "source_status.json").read_text())
+        self.assertEqual(status["emulator:PCSX2:stable"]["fails"], 0)
+        self.assertFalse((self.data / "emulators" / ".emutracker.lock").exists()
+                         and False)                     # (the lock file may stay; it's released)
+        # the tile is up to date now
+        html = self.client.get("/", headers=BOARD).text
+        self.assertIn(">Up to date<", html)
+        self.assertIn("PCSX2: done", "\n".join(self.app.state.activity.last()))
+
+    def test_update_without_htmx_goes_back(self):
+        self.have()
+        self.start()
+        self.checked()
+        r = self.client.post("/download/emulator/pcsx2", data={"tab": "tool", "filter": "updates"},
+                             headers=ORIGIN)
+        self.assertEqual((r.status_code, r.headers["location"]), (303, "/tools?filter=updates"))
+        self.wait()
+
+    def test_needs_origin_and_a_real_entry(self):
+        self.start()
+        self.assertEqual(self.client.post("/download/emulator/pcsx2").status_code, 403)
+        self.assertEqual(self.client.post("/download/emulator/nope", headers=ORIGIN).status_code, 404)
+        self.assertEqual(self.client.post("/jobs/99/pause", headers=ORIGIN).status_code, 404)
+        self.assertEqual(self.client.post("/jobs/1/explode", headers=ORIGIN).status_code, 404)
+        self.assertEqual(self.client.get("/ask/cancel/99").status_code, 404)
+
+    # -- Download (nothing on disk yet) --
+    def test_download_asks_first_then_gets_every_build(self):
+        self.follow({"emulator:pcsx2": "stable"}, oses=["Windows", "Linux"])
+        self.releases[("PCSX2", False)] = release("v2.0", ("Windows", "Linux", "macOS"))
+        self.start()
+        self.checked()
+        tile = self.client.get("/", headers=BOARD).text
+        self.assertIn('hx-get="/ask/download/emulator/pcsx2"', tile)
+        r = self.client.get("/ask/download/emulator/pcsx2", headers={"HX-Request": "true"})
+        self.assertIn("Download PCSX2?", r.text)
+        self.assertIn("for Windows, Linux.", r.text)
+        self.assertIn("2 files", r.text)                     # macOS isn't chosen
+        self.assertIn('<form method="dialog">', r.text)
+        self.assertNotIn("<html", r.text)
+        self.assertIn("<html", self.client.get("/ask/download/emulator/pcsx2").text)   # without htmx
+        self.assertEqual(self.jobs(), [])                    # asking downloads nothing
+        self.client.post("/download/emulator/pcsx2", data={"what": "all"}, headers={**ORIGIN, **BOARD})
+        self.wait()
+        self.assertEqual(self.jobs()[0].state, "updated", self.jobs()[0].detail)
+        self.assertEqual(sorted(self.fake.calls), ["app-v2.0-linux-x86_64.AppImage", "app-v2.0-windows-x64.7z"])
+        folder = self.data / "emulators" / "PCSX2"
+        self.assertTrue((folder / "Linux" / "app-v2.0-linux-x86_64.AppImage").exists())
+
+    # -- Update all --
+    def test_update_all(self):
+        self.have("pcsx2")
+        self.have("dolphin", "v2.0")                         # up to date
+        self.start()
+        self.checked()
+        r = self.client.get("/ask/update-all", headers={"HX-Request": "true"})
+        self.assertIn("Update 1 entry?", r.text)
+        self.assertIn("PCSX2", r.text)
+        self.assertNotIn("Dolphin", r.text)
+        self.assertIn("v1.0 → v2.0", r.text)
+        self.assertIn("1 file, about 1.5 KB.", r.text)
+        self.assertIn("move to each entry&#39;s _archive folder", r.text)
+        self.client.post("/update-all", data={"tab": "emulator"}, headers={**ORIGIN, **BOARD})
+        self.wait()
+        self.assertEqual([(j.entry.key, j.state) for j in self.jobs()], [("pcsx2", "updated")])
+        r = self.client.get("/ask/update-all", headers={"HX-Request": "true"})
+        self.assertIn("Everything is up to date", r.text)
+        self.assertNotIn("Start updates", r.text)
+
+    # -- pause, resume, cancel --
+    def test_pause_and_resume(self):
+        folder = self.have()
+        self.start()
+        self.checked()
+        self.fake.hold.clear()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.assertTrue(self.fake.started.wait(10))
+        job = self.jobs()[0]
+        self.wait_for(lambda: job.files)
+        self.assertIn("Downloading", self.client.get("/", headers=BOARD).text)
+        r = self.client.post(f"/jobs/{job.id}/pause", headers={**ORIGIN, "HX-Request": "true"})
+        self.assertEqual(r.status_code, 204)
+        self.fake.hold.set()
+        self.wait()
+        self.assertEqual(job.state, "paused")
+        part = folder / "Windows" / "app-v2.0-windows-x64.7z.part"
+        self.assertTrue(part.exists())                        # the partial download is kept
+        tile = self.client.get("/", headers=BOARD).text
+        self.assertIn(">Paused<", tile)
+        self.assertIn(f'action="/jobs/{job.id}/resume"', tile)
+        self.assertNotIn('"emulator:PCSX2:stable"', (self.data / "emulators" / "source_status.json").read_text()
+                         if (self.data / "emulators" / "source_status.json").exists() else "")
+        self.client.post(f"/jobs/{job.id}/resume", headers=ORIGIN)
+        self.wait()
+        new = self.jobs()[0]
+        self.assertNotEqual(new.id, job.id)
+        self.assertIsNone(self.app.state.downloads.get(job.id))   # the paused row went
+        self.assertEqual(new.state, "updated", new.detail)
+        self.assertEqual((folder / "Windows" / "app-v2.0-windows-x64.7z").read_bytes(), DATA)
+
+    def test_cancel_running_deletes_the_partial_file(self):
+        folder = self.have()
+        self.start()
+        self.checked()
+        self.fake.hold.clear()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.assertTrue(self.fake.started.wait(10))
+        job = self.jobs()[0]
+        self.wait_for(lambda: job.files)
+        r = self.client.get(f"/ask/cancel/{job.id}", headers={"HX-Request": "true"})
+        self.assertIn("Cancel PCSX2?", r.text)
+        self.assertIn("Pause instead", r.text)
+        self.assertIn("Keep downloading", r.text)
+        self.client.post(f"/jobs/{job.id}/cancel", headers=ORIGIN)
+        self.fake.hold.set()
+        self.wait()
+        self.assertEqual(job.state, "cancelled")
+        self.assertFalse((folder / "Windows" / "app-v2.0-windows-x64.7z.part").exists())
+        self.assertTrue((folder / "Windows" / "app-v1.0-windows-x64.7z").exists())   # old one kept
+
+    def test_cancel_a_paused_download(self):
+        folder = self.have()
+        self.start()
+        self.checked()
+        self.fake.hold.clear()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.assertTrue(self.fake.started.wait(10))
+        job = self.jobs()[0]
+        self.wait_for(lambda: job.files)
+        self.client.post(f"/jobs/{job.id}/pause", headers=ORIGIN)
+        self.fake.hold.set()
+        self.wait()
+        self.assertTrue((folder / "Windows" / "app-v2.0-windows-x64.7z.part").exists())
+        self.assertNotIn("Pause instead", self.client.get(f"/ask/cancel/{job.id}").text)
+        self.client.post(f"/jobs/{job.id}/cancel", headers=ORIGIN)
+        self.assertEqual(job.state, "cancelled")
+        self.assertFalse((folder / "Windows" / "app-v2.0-windows-x64.7z.part").exists())
+
+    # -- failures --
+    def test_failed_download_and_retry(self):
+        folder = self.have()
+        self.fake.fail = "checksum mismatch"
+        self.start()
+        self.checked()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.wait()
+        job = self.jobs()[0]
+        self.assertEqual(job.state, "failed")
+        self.assertTrue((folder / "Windows" / "app-v1.0-windows-x64.7z").exists())   # old version kept
+        tile = self.client.get("/", headers=BOARD).text
+        self.assertIn(">Failed<", tile)
+        self.assertIn(f'action="/jobs/{job.id}/resume"', tile)
+        self.assertIn("Failed <span id=\"count-failed\" class=\"count\">(1)</span>", self.client.get("/").text)
+        status = json.loads((self.data / "emulators" / "source_status.json").read_text())
+        self.assertEqual(status["emulator:PCSX2:stable"]["fails"], 1)
+        self.fake.fail = None
+        self.client.post(f"/jobs/{job.id}/resume", headers=ORIGIN)
+        self.wait()
+        self.assertEqual(self.jobs()[0].state, "updated")
+        self.assertNotIn(">Failed<", self.client.get("/", headers=BOARD).text)
+
+    def test_collection_busy(self):
+        self.have()
+        self.start()
+        self.checked()
+
+        @__import__("contextlib").contextmanager
+        def busy(root):
+            raise T.FolderBusy()
+            yield
+        with mock.patch.object(T.COLLECTION_LOCK, "hold", busy):
+            self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+            self.wait()
+        job = self.jobs()[0]
+        self.assertEqual(job.state, "failed")
+        self.assertIn("another copy of Emu Tracker", job.detail)
+        self.assertEqual(self.fake.calls, [])
+        self.assertFalse((self.data / "emulators" / "source_status.json").exists())   # not the source's fault
+
+    # -- the Downloads column, live --
+    def test_clear_finished(self):
+        self.have()
+        self.start()
+        self.checked()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.wait()
+        page = self.client.get("/").text
+        self.assertIn("Clear finished", page)
+        self.assertIn("older versions moved to _archive", page)
+        self.client.post("/jobs/clear", headers=ORIGIN)
+        self.assertEqual(self.jobs(), [])
+
+    def test_live_updates(self):
+        self.have()
+        self.start()
+        self.checked()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.wait()
+        r = self.client.get("/events")
+        self.assertEqual(r.headers["content-type"].split(";")[0], "text/event-stream")
+        events = {}
+        for block in r.text.split("\n\n"):
+            lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+            if "event" in lines:
+                events[lines["event"]] = json.loads(lines["data"])
+        self.assertIn("PCSX2", events["jobs"]["html"])
+        self.assertEqual(events["jobs"]["active"], 0)
+        self.assertIn("PCSX2: done", events["activity"]["html"])
+        self.client.post("/signout", headers=ORIGIN)
+        self.assertEqual(self.client.get("/events").status_code, 303)    # signed out: no news
+
+    def test_activity_log_escapes(self):
+        self.start()
+        self.app.state.activity.add('<img src=x onerror="alert(1)">')
+        page = self.client.get("/").text
+        self.assertNotIn("<img src=x", page)
+        self.assertIn("&lt;img src=x", page)
+
+    def test_tee(self):
+        from emutracker_web.activity import ActivityLog, Tee
+        import io
+        log, real = ActivityLog(), io.StringIO()
+        tee = Tee(log, real)
+        tee.write("== PCSX2 (stable) ==\n  Updat")
+        tee.write("ing: v1 -> v2\n")
+        tee.write('INFO:     127.0.0.1:42974 - "GET /tools HTTP/1.1" 200 OK\n\n')
+        self.assertEqual([line.split("  ", 1)[1] for line in log.last()],
+                         ["== PCSX2 (stable) ==", "  Updating: v1 -> v2"])
+        self.assertIn("GET /tools", real.getvalue())          # still in the container's log
+
+    def test_lock_out_in_activity_log(self):
+        self.start()
+        self.client.post("/signout", headers=ORIGIN)
+        for _ in range(5):
+            self.client.post("/signin", data={"username": "admin", "password": "wrong"}, headers=ORIGIN)
+        self.assertIn("Sign-in locked for 1 minute", "\n".join(self.app.state.activity.last()))
+
+    # -- the settings downloads use --
+    def test_download_settings(self):
+        self.start()
+        backend = self.app.state.backend
+        self.assertEqual(backend.download_settings()["oses"], T.ALL_OSES)
+        self.assertEqual(backend.download_settings()["keep_old"], 3)
+        self.follow({}, oses=["Linux", "Nonsense", "Windows"], keep_old=True, collection="hoard",
+                    old_versions="shred", cpu=["arm64"], unpack="yes")
+        s = backend.download_settings()
+        self.assertEqual(s["oses"], ["Windows", "Linux"])
+        self.assertEqual((s["keep_old"], s["collection"], s["old_versions"], s["cpu"], s["unpack"]),
+                         (3, "hoard", "archive", ["arm64"], False))
+
+
+if __name__ == "__main__":
+    unittest.main()

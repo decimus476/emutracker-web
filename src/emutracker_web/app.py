@@ -8,24 +8,30 @@ Every request passes three checks, in this order:
   3. every answer gets the security headers (a strict Content-Security-Policy and friends).
 """
 
+import asyncio
+import json
 import logging
 import re
+import sys
 import threading
 import time
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import (JSONResponse, PlainTextResponse, RedirectResponse, Response,
+                               StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from emutracker import tracker as T
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from . import __version__, dashboard, notes
+from . import __version__, dashboard, notes, plans
+from .activity import ActivityLog, Tee
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
 from .backend import KINDS, Backend, channels_of
 from .icons import Icons
+from .jobs import Downloads
 from .releases import Checker, ReleaseStore
 
 HERE = Path(__file__).resolve().parent
@@ -91,14 +97,22 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     lockout = LockOut(clock)
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     backend = Backend(settings, clock)
+    activity = ActivityLog(clock)
     checker = Checker(ReleaseStore(settings.web_dir / "releases.json", clock),
-                      settings.web_dir / "projects.json", clock)
+                      settings.web_dir / "projects.json", clock, report=activity.add)
     icons = Icons(settings.web_dir / "icons", clock)
+    downloads = Downloads(backend, checker, activity)
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.lockout = lockout
     app.state.backend, app.state.checker, app.state.icons = backend, checker, icons
+    app.state.activity, app.state.downloads = activity, downloads
+    app.state.live_seconds = LIVE_SECONDS
+    templates.env.globals["human"] = plans.human
     if background:
+        # what Emu Tracker prints (checks, downloads) also goes to the activity log
+        sys.stdout = Tee(activity, sys.__stdout__)
+        activity.add(f"Emu Tracker web {__version__} started")
         threading.Thread(target=_start_up, args=(backend, checker), name="start-up",
                          daemon=True).start()
 
@@ -166,6 +180,8 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             if locked:
                 log.warning("Sign-in locked for %s after %d wrong tries from %s",
                             _duration(locked), TRIES, addr)
+                activity.add(f"Sign-in locked for {_duration(locked)} after {TRIES} wrong "
+                             f"passwords from {addr}")
                 return page(request, "signin.html", status=429, username=username,
                             error=f"Too many wrong tries. Try again in {_duration(locked)}.")
             return page(request, "signin.html", status=401, username=username,
@@ -202,13 +218,19 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     # -- the dashboards: Emulators, Launchers, Tools --
     def board_context(kind, query, filt):
         query = (query or "")[:100]
-        b = dashboard.board(backend, checker, icons, kind, query, filt)
+        b = dashboard.board(backend, checker, icons, downloads, kind, query, filt)
         if backend.usage is None and not backend.measuring:
             backend.measure()
         href, title = KINDS[kind]
         return dict(b=b, kind=kind, page_url=href, title=title, filters=dashboard.FILTERS,
                     strip=dashboard.status_strip(backend, checker, clock),
-                    followed_any=bool(b.tiles) or bool(backend.followed()))
+                    followed_any=bool(b.tiles) or bool(backend.followed()),
+                    **side_context())
+
+    def side_context():
+        jobs = downloads.listing()
+        return dict(jobs=jobs, finished=any(not j.active for j in jobs),
+                    active_jobs=sum(j.active for j in jobs), lines=activity.last())
 
     def board_answer(request: Request, kind, query, filt):
         """The whole page, or (for htmx, which asks for #board) the board and the counts."""
@@ -225,15 +247,19 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     for kind, (href, title) in KINDS.items():
         app.add_api_route(href, dashboard_route(kind), methods=["GET"], name=f"tab_{kind}s")
 
-    def after_check(request: Request, kind, q, filt):
-        kind = kind if kind in KINDS else "emulator"
+    def after_change(request: Request, tab, q, filt):
+        """The answer to a button: the board of the tab you're on (htmx), nothing (htmx
+        elsewhere: the live updates show it), or back to the tab (no htmx)."""
+        tab = tab if tab in KINDS else "emulator"
         if wants_board(request):
-            return board_answer(request, kind, q, filt)
+            return board_answer(request, tab, q, filt)
+        if request.headers.get("hx-request"):
+            return Response(status_code=204)
         query = urlencode({k: v for k, v in (("q", q), ("filter", filt)) if v and v != "all"})
-        return RedirectResponse(KINDS[kind][0] + ("?" + query if query else ""), status_code=303)
+        return RedirectResponse(KINDS[tab][0] + ("?" + query if query else ""), status_code=303)
 
     @app.post("/check")
-    def check_all(request: Request, kind: str = Form("emulator"), q: str = Form(""),
+    def check_all(request: Request, tab: str = Form("emulator"), q: str = Form(""),
                   filter: str = Form("all")):
         """Check now: every entry you follow, whatever the last check's age."""
         backend.on_disk(fresh=True)
@@ -241,18 +267,162 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             for nightly in channels:
                 checker.check(entry, nightly)
         backend.measure()
-        log.info("Checking every followed entry for new releases")
-        return after_check(request, kind, q, filter)
+        activity.add("Checking everything you follow for new releases")
+        return after_change(request, tab, q, filter)
 
     @app.post("/check/{kind}/{key}")
-    def check_one(request: Request, kind: str, key: str, q: str = Form(""),
+    def check_one(request: Request, kind: str, key: str, tab: str = Form(""), q: str = Form(""),
                   filter: str = Form("all")):
         entry = backend.entry(kind, key)
         if entry is None:
             return PlainTextResponse("No such entry.", status_code=404)
         for nightly in followed_channels(entry):
             checker.check(entry, nightly)
-        return after_check(request, kind, q, filter)
+        return after_change(request, tab or kind, q, filter)
+
+    # -- downloads --
+    def start(steps):
+        for s in steps:
+            downloads.enqueue(s.entry, s.nightly, s.names, s.label)
+        backend.on_disk(fresh=True)
+
+    def ask(request: Request, question, steps, text, buttons, no="Not now", back="/"):
+        """A question asked first (a window, or a page of its own without htmx)."""
+        ctx = dict(question=question, steps=steps, text=text, buttons=buttons, no=no, back=back)
+        if request.headers.get("hx-request"):
+            return templates.TemplateResponse(request, "_ask.html", dict(ctx, modal=True))
+        return page(request, "ask.html", active=back, modal=False, **ctx)
+
+    def size_text(steps, settings):
+        files, size, unsized, unknown = plans.summary(steps)
+        text = f"{files} file{'' if files == 1 else 's'}" + (f", about {plans.human(size)}" if size else "")
+        if unsized:
+            text += f" + {unsized} whose size the site doesn't publish"
+        if unknown:
+            text += f"; {unknown} release{'' if unknown == 1 else 's'} not checked yet (sizes unknown)"
+        return text + "."
+
+    @app.get("/ask/update-all")
+    def ask_update_all(request: Request, kind: str = "emulator"):
+        settings_ = backend.download_settings()
+        steps = plans.waiting(plans.update(backend, checker.store, settings_, backend.followed_entries()))
+        back = KINDS.get(kind, KINDS["emulator"])[0]
+        if not steps:
+            return ask(request, "Everything is up to date", [], [
+                "Nothing you follow has a newer release than the files you have. Check now "
+                "looks for new releases."], [], no="Close", back=back)
+        n = len({s.entry.id for s in steps})
+        hoard = plans.hoarding(settings_)
+        text = [size_text(steps, settings_)]
+        text.append("Every build, stable and nightly, is downloaded (data hoard)." if hoard else
+                    "The versions you have now move to each entry's _archive folder."
+                    if settings_["old_versions"] == "archive" else
+                    "The versions you have now are deleted.")
+        return ask(request, f"Update {n} entr{'y' if n == 1 else 'ies'}?", steps, text,
+                   [{"url": "/update-all", "label": "Start updates", "style": "go", "fields": {}}],
+                   back=back)
+
+    @app.post("/update-all")
+    def update_all(request: Request, tab: str = Form("emulator"), q: str = Form(""),
+                   filter: str = Form("all")):
+        settings_ = backend.download_settings()
+        steps = plans.waiting(plans.update(backend, checker.store, settings_, backend.followed_entries()))
+        start(steps)          # the same list the question showed: only what has something to get
+        activity.add(f"Update all: {len(steps)} job{'' if len(steps) == 1 else 's'} queued")
+        return after_change(request, tab, q, filter)
+
+    @app.get("/ask/download/{kind}/{key}")
+    def ask_download(request: Request, kind: str, key: str):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        settings_ = backend.download_settings()
+        steps = plans.download(backend, checker.store, settings_, entry, followed_channels(entry))
+        oses = ", ".join(settings_["oses"]) or "no operating systems"
+        text = [f"Every build of the latest release for {oses}. " + size_text(steps, settings_),
+                "Extra files (source code, debug symbols...) are " +
+                ("included." if settings_["collection"] == "hoard" else "skipped.")]
+        return ask(request, f"Download {entry.name}?", steps, text,
+                   [{"url": f"/download/{kind}/{key}", "label": "Download", "style": "go",
+                     "fields": {"what": "all"}}], back=KINDS[kind][0])
+
+    @app.post("/download/{kind}/{key}")
+    def download(request: Request, kind: str, key: str, what: str = Form("update"),
+                 tab: str = Form(""), q: str = Form(""), filter: str = Form("all")):
+        """Update (the newer versions of your files) or, what=all, Download (every build)."""
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        settings_ = backend.download_settings()
+        pairs = [(entry, followed_channels(entry))]
+        steps = (plans.download(backend, checker.store, settings_, entry, pairs[0][1]) if what == "all"
+                 else plans.update(backend, checker.store, settings_, pairs))
+        start(steps)
+        return after_change(request, tab or kind, q, filter)
+
+    @app.post("/jobs/{job_id}/{action}")
+    def job_action(request: Request, job_id: int, action: str, tab: str = Form(""),
+                   q: str = Form(""), filter: str = Form("all")):
+        """Pause / resume / cancel a download; resume also runs a failed one again."""
+        job = downloads.get(job_id)
+        if job is None or action not in ("pause", "resume", "cancel"):
+            return PlainTextResponse("No such download.", status_code=404)
+        if action == "resume":
+            downloads.resume(job_id)
+        else:
+            downloads.stop(job_id, action)
+        return after_change(request, tab or job.entry.kind, q, filter)
+
+    @app.post("/jobs/clear")
+    def clear_jobs(request: Request):
+        downloads.clear_finished()
+        return after_change(request, "", "", "all")
+
+    @app.get("/ask/cancel/{job_id}")
+    def ask_cancel(request: Request, job_id: int):
+        job = downloads.get(job_id)
+        if job is None or not job.active:
+            return PlainTextResponse("No such download.", status_code=404)
+        f = job.current
+        done = f"The {plans.human(f['done'])} downloaded so far" if f and f["done"] else "What's downloaded so far"
+        buttons = [{"url": f"/jobs/{job_id}/cancel", "label": "Cancel download", "style": "warn", "fields": {}}]
+        if job.state != "paused":
+            buttons.insert(0, {"url": f"/jobs/{job_id}/pause", "label": "Pause instead",
+                               "style": "dark", "fields": {}})
+        return ask(request, f"Cancel {job.title}?", [],
+                   [f"{done} will be deleted. Pause keeps it, so the download can carry on later."],
+                   buttons, no="Keep downloading" if job.state != "paused" else "Keep it paused",
+                   back=KINDS[job.entry.kind][0])
+
+    # -- live updates: the Downloads column and the activity log --
+    @app.get("/events")
+    async def events(request: Request):
+        """Server-Sent Events: the Downloads list and the activity log, sent again when they
+        change (at most twice a second). Ends after a while; the browser reconnects at once,
+        which also checks the sign-in again."""
+        async def stream():
+            seen, beat = (-1, -1), time.monotonic()
+            ends = time.monotonic() + app.state.live_seconds
+            yield "retry: 3000\n\n"
+            while True:
+                now = (downloads.version, activity.version)
+                if now != seen:
+                    side = side_context()
+                    if now[0] != seen[0]:
+                        html = templates.get_template("_jobs.html").render(side)
+                        yield _sse("jobs", {"html": html, "active": side["active_jobs"]})
+                    if now[1] != seen[1]:
+                        html = templates.get_template("_activity.html").render(side)
+                        yield _sse("activity", {"html": html})
+                    seen, beat = now, time.monotonic()
+                elif time.monotonic() - beat > 15:
+                    yield ": still here\n\n"
+                    beat = time.monotonic()
+                if time.monotonic() >= ends or await request.is_disconnected():
+                    return
+                await asyncio.sleep(0.5)
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     def followed_channels(entry):
         return channels_of(entry, backend.followed().get(entry.id, "stable"))
@@ -305,6 +475,13 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     # replaces the proxy's, so the wrong-password count is per visitor, not one for everyone.
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxies)
     return app
+
+
+LIVE_SECONDS = 600          # an /events connection lasts this long, then the browser reconnects
+
+
+def _sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
 def wants_board(request: Request) -> bool:

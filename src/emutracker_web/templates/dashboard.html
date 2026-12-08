@@ -6,9 +6,13 @@
   <section class="dash-main">
     <div class="strip panel">
       {% include "_status.html" %}
-      <button type="button" class="btn btn-go" disabled title="Downloads arrive in build step 3">Update all</button>
+      {% if followed_any %}
+      <a class="btn btn-go" href="/ask/update-all?kind={{ kind }}" hx-get="/ask/update-all?kind={{ kind }}"
+         hx-target="#modal" hx-swap="innerHTML" title="Download the newer versions of everything you follow (asks first)">Update all</a>
+      {% else %}
+      <button type="button" class="btn btn-go" disabled title="Follow something first">Update all</button>
+      {% endif %}
       <form method="post" action="/check" hx-post="/check" hx-include="#controls" hx-target="#board" hx-swap="outerHTML">
-        <input type="hidden" name="kind" value="{{ kind }}">
         <button type="submit" class="btn btn-dark" title="Check every entry you follow for a new release">Check now</button>
       </form>
     </div>
@@ -16,6 +20,7 @@
     <form id="controls" class="controls" role="search" method="get" action="{{ page_url }}"
           hx-get="{{ page_url }}" hx-target="#board" hx-swap="outerHTML" hx-push-url="true"
           hx-trigger="input delay:300ms, submit">
+      <input type="hidden" name="tab" value="{{ kind }}">
       <label class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         <span class="visually-hidden">Search</span>
@@ -37,14 +42,16 @@
     {% include "_board.html" %}
   </section>
 
-  <aside class="side panel" aria-label="Downloads and activity">
-    <div class="side-tabs">
-      <span class="side-tab" aria-current="true">Downloads</span>
-      <span class="side-tab">Activity log</span>
+  <aside class="side panel" aria-label="Downloads and activity" data-live>
+    <div class="side-tabs" role="tablist">
+      <button type="button" role="tab" class="side-tab" data-side-tab="jobs" aria-selected="true"
+              aria-controls="jobs">Downloads<span id="jobs-count">{% if active_jobs %} ({{ active_jobs }}){% endif %}</span></button>
+      <button type="button" role="tab" class="side-tab" data-side-tab="activity" aria-selected="false"
+              aria-controls="activity">Activity log</button>
     </div>
-    <p class="side-empty">Nothing downloading.</p>
-    <p class="side-empty muted">Downloads and the activity log arrive in build step 3.</p>
+    <div id="jobs" class="side-body" role="tabpanel">{% include "_jobs.html" %}</div>
+    <div id="activity" class="side-body side-log" role="tabpanel" hidden>{% include "_activity.html" %}</div>
   </aside>
 </main>
-<dialog id="modal" class="modal" aria-label="Release notes"></dialog>
+<dialog id="modal" class="modal"></dialog>
 {% endblock %}

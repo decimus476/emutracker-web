@@ -75,8 +75,9 @@ class Checker:
     """Runs release checks in the background, four at a time; one check per entry and
     channel at once."""
 
-    def __init__(self, store, projects_path, clock=time.time, workers=4):
+    def __init__(self, store, projects_path, clock=time.time, workers=4, report=None):
         self.store, self.projects_path, self.clock = store, projects_path, clock
+        self.report = report or (lambda text: None)      # e.g. the activity log
         self.pool = ThreadPoolExecutor(workers, thread_name_prefix="check")
         self.lock = threading.Lock()
         self.running = set()              # (entry id, nightly) being checked or waiting
@@ -150,6 +151,7 @@ class Checker:
             except Exception as e:
                 err = T.github_error(cfg.get("repo", ""), e) if cfg.get("source") == "github" else str(e)
                 log.warning("%s: %s", entry.name, err)
+                self.report(f"{entry.name}: couldn't check the latest release: {err}")
         self.store.put(entry.id, nightly, rel, err)
         if rel and not nightly:
             self.check_project(entry)

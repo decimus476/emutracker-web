@@ -28,14 +28,17 @@
     <button type="button" class="btn btn-off" disabled title="No release notes or release page known">Notes</button>
     {% endif %}
     <button type="button" class="btn btn-dark" disabled title="The Files panel arrives in build step 7">Files</button>
-    {% if t.button == "Retry" %}
-    <form method="post" action="/check/{{ e.kind }}/{{ e.key }}" hx-post="/check/{{ e.kind }}/{{ e.key }}"
+    {% if t.button_on and t.button_asks %}
+    <a class="btn btn-{{ t.button_style }}" href="{{ t.button_url }}" hx-get="{{ t.button_url }}"
+       hx-target="#modal" hx-swap="innerHTML" title="{{ t.button_title }}">{{ t.button }}</a>
+    {% elif t.button_on %}
+    <form method="post" action="{{ t.button_url }}" hx-post="{{ t.button_url }}"
           hx-include="#controls" hx-target="#board" hx-swap="outerHTML">
-      <button type="submit" class="btn btn-update"{% if not t.button_on %} disabled{% endif %} title="{{ t.button_title }}">Retry</button>
+      <button type="submit" class="btn btn-{{ t.button_style }}" title="{{ t.button_title }}">{{ t.button }}</button>
     </form>
     {% else %}
-    <button type="button" class="btn {{ 'btn-update' if t.status in ('update', 'missing') else 'btn-off' }}" disabled
-            title="{{ t.button_title }}{% if t.status in ('update', 'missing') %} · downloads arrive in build step 3{% endif %}">{{ t.button }}</button>
+    <button type="button" class="btn btn-{{ 'update' if t.button_style == 'update' else 'off' }}" disabled
+            title="{{ t.button_title }}">{{ t.button }}</button>
     {% endif %}
   </div>
 </article>

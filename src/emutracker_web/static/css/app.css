@@ -328,9 +328,7 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
   flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 600;
   font-size: 14px; background: var(--shell); border-bottom: 3px solid transparent;
 }
-.side-tab[aria-current="true"] { background: var(--panel); border-bottom-color: var(--accent); }
-.side-empty { margin: 0; padding: 20px 16px 0; text-align: center; color: var(--muted); }
-.side-empty:last-child { padding-bottom: 20px; font-size: 13px; }
+.side-empty { margin: 0; padding: 20px 16px; text-align: center; color: var(--muted); }
 
 /* ---- Notes window ---- */
 .modal {
@@ -367,6 +365,55 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
 .markdown table { border-collapse: collapse; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 4px 8px; }
 .markdown blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--edge); color: var(--muted); }
+
+/* ---- Downloads column, activity log, questions ---- */
+.btn-small { min-height: 30px; padding: 0 10px; font-size: 12px; background: transparent; }
+.btn-ghost { background: transparent; color: var(--ink); border-color: var(--edge); }
+.btn-warn { background: var(--red); border-color: var(--red); color: #ffffff; }
+.tag-downloading, .tag-queued { background: var(--blue); }
+.tag-paused { background: var(--update); color: var(--on-yellow); }
+
+.side-tab { border: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+.side-tab[aria-selected="true"] { background: var(--panel); border-bottom-color: var(--accent); }
+.side-body { max-height: calc(100vh - 140px); overflow: auto; }
+.side-body[hidden] { display: none; }
+.jobs-clear { margin: 0; padding: 8px 14px 0; display: flex; justify-content: flex-end; }
+.jobs { list-style: none; margin: 0; padding: 0; }
+.job { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.job-top { display: flex; gap: 8px; align-items: baseline; }
+.job-name { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.job-state { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.state-running { color: var(--blue); }
+.state-updated, .state-up-to-date, .state-unpacked { color: var(--green); }
+.state-failed, .state-no-disk-space { color: var(--red); }
+.state-paused { color: var(--update-edge); }
+.job-file { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.job progress {
+  width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden;
+  background: var(--shell); accent-color: var(--blue); -webkit-appearance: none; appearance: none;
+}
+.job progress::-webkit-progress-bar { background: var(--shell); border-radius: 4px; }
+.job progress::-webkit-progress-value { background: var(--blue); border-radius: 4px; }
+.job progress::-moz-progress-bar { background: var(--blue); border-radius: 4px; }
+.job progress.done::-webkit-progress-value { background: var(--green); }
+.job progress.done::-moz-progress-bar { background: var(--green); }
+.job-bottom { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.job-bottom form { margin: 0; }
+.job-detail { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.side-log { padding: 10px 14px; }
+.log { list-style: none; margin: 0; padding: 0; font: 12px/1.6 ui-monospace, "DejaVu Sans Mono", monospace; }
+.log li { overflow-wrap: anywhere; }
+
+.ask { padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.ask-title { margin: 0; font-size: 18px; }
+.ask p { margin: 0; font-size: 14px; line-height: 1.5; }
+.ask-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+.ask-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ask-list strong { flex: 1 1 160px; }
+.ask-size { min-width: 110px; text-align: right; }
+.ask-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.ask-buttons form { margin: 0; }
+.ask-page .ask { padding: 0; }
 
 @media (max-width: 1440px) {
   .dash { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }

@@ -3,11 +3,14 @@
 disk; the filters (All / Updates / Quiet or archived / Failed) and search; the status strip.
 
 A tile's status, first match wins:
+  downloading / paused   a download job of the entry is queued, running or paused: Pause /
+             Resume (the Downloads column has every job)
   checking   no result yet (the first check is running)
-  failed     the last check failed (the error is shown on hover); Retry checks again
+  failed     the last check failed, or the last download did (the error is shown on hover);
+             Retry checks again / runs the download again
   retired / manual   the list says so (no longer available / a manual download)
   update     a newer release replaces files you have: no tag, a yellow Update button
-  missing    nothing on disk yet: no tag, a Download button
+  missing    nothing on disk yet: no tag, a Download button (asks first: every build)
   archived   the repository is archived (read-only for good)
   quiet      no release for over two years (QUIET 2Y+)
   ok         up to date
@@ -24,7 +27,8 @@ from . import ondisk
 
 FILTERS = {"all": "All", "updates": "Updates", "quiet": "Quiet / archived", "failed": "Failed"}
 TAGS = {"checking": "Checking…", "failed": "Failed", "retired": "Retired", "manual": "Manual",
-        "archived": "ARCHIVED", "ok": "Up to date"}
+        "archived": "ARCHIVED", "ok": "Up to date", "downloading": "Downloading",
+        "queued": "Queued", "paused": "Paused"}
 # the letter tile's colour, picked from the name as the desktop app does (theme.letter_icon)
 TILE_COLOURS = 5
 
@@ -43,6 +47,9 @@ class Tile:
     button: str = "Update"
     button_on: bool = False
     button_title: str = ""
+    button_url: str = ""          # POST here (or, with button_asks, GET the question first)
+    button_asks: bool = False
+    button_style: str = "off"     # off / update / dark
     has_notes: bool = False
     icon: bool = False
     custom: bool = False
@@ -68,6 +75,10 @@ class Tile:
     def problem(self):
         return self.status == "failed"
 
+    @property
+    def busy(self):
+        return self.status in ("downloading", "queued")
+
 
 def channel_badge(entry, channels):
     label = entry.nightly_label.upper()
@@ -80,7 +91,7 @@ def short(text, n=24):
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-def make_tile(backend, checker, icons, entry, channels) -> Tile:
+def make_tile(backend, checker, icons, downloads, entry, channels) -> Tile:
     """The tile for one followed entry. Starts the checks and icon it still needs."""
     t = Tile(entry=entry, channels=channels, channel_badge=channel_badge(entry, channels),
              custom=bool(entry.cfg.get("custom")))
@@ -113,7 +124,12 @@ def make_tile(backend, checker, icons, entry, channels) -> Tile:
 
     archived = checker.project(entry.id).get("archived")
     age = T.days_since(max(dates)) if dates else None
-    if checking and not t.rels and not errors:
+    job = downloads.latest_for(entry.id)
+    job_failed = job is not None and job.state in ("failed", "no disk space")
+    if job is not None and job.active:
+        t.status = "downloading" if job.state == "running" else job.state
+        t.tag_title = job.state_label + ": " + job.title
+    elif checking and not t.rels and not errors:
         t.status = "checking"
     elif entry.cfg.get("retired"):
         t.status, t.tag_title = "retired", f"No longer available: {entry.cfg['retired']}"
@@ -121,6 +137,8 @@ def make_tile(backend, checker, icons, entry, channels) -> Tile:
         t.status, t.tag_title = "manual", f"Manual download: {entry.cfg['manual']}"
     elif errors and not t.rels:
         t.status, t.tag_title = "failed", errors[0]
+    elif job_failed:
+        t.status, t.tag_title = "failed", f"The download failed: {job.detail}"
     elif outdated:
         t.status = "update"
     elif not have:
@@ -139,16 +157,32 @@ def make_tile(backend, checker, icons, entry, channels) -> Tile:
     if not t.tag:
         t.tag = TAGS.get(t.status, "")
 
-    # The third button. Downloads arrive in build step 3: until then only Retry works.
-    if t.status == "failed":
-        t.button, t.button_on = "Retry", not checker.busy(entry.id)
+    # The third button
+    kind, key = entry.kind, entry.key
+    if t.status in ("downloading", "queued"):
+        t.button, t.button_url, t.button_style = "Pause", f"/jobs/{job.id}/pause", "dark"
+        t.button_title = "Pause: the partial download is kept, and Resume carries on"
+    elif t.status == "paused":
+        t.button, t.button_url, t.button_style = "Resume", f"/jobs/{job.id}/resume", "update"
+        t.button_title = "Carry on from where it stopped"
+    elif t.status == "failed" and job_failed and t.rels:
+        t.button, t.button_url, t.button_style = "Retry", f"/jobs/{job.id}/resume", "update"
+        t.button_title = "Try the download again (a partial download carries on)"
+    elif t.status == "failed":
+        t.button, t.button_url, t.button_style = "Retry", f"/check/{kind}/{key}", "update"
         t.button_title = "Check the latest release again"
+        if checker.busy(entry.id):
+            t.button_url = ""
     elif t.status == "update":
-        t.button, t.button_title = "Update", "Newer: " + ", ".join(sorted(outdated))
-    elif t.status == "missing":
-        t.button, t.button_title = "Download", "Nothing downloaded yet"
+        t.button, t.button_url, t.button_style = "Update", f"/download/{kind}/{key}", "update"
+        t.button_title = "Download the newer versions of your files: " + ", ".join(sorted(outdated))
+    elif t.status == "missing" and t.rels:
+        t.button, t.button_url, t.button_style = "Download", f"/ask/download/{kind}/{key}", "update"
+        t.button_asks, t.button_title = True, "Download every build of the latest release (asks first)"
     else:
-        t.button, t.button_title = "Update", "Up to date"
+        t.button, t.button_title = ("Download", "Nothing to download yet") if t.status == "missing" \
+            else ("Update", "Up to date" if t.status == "ok" else "Nothing to update")
+    t.button_on = bool(t.button_url)
     return t
 
 
@@ -163,9 +197,9 @@ class Board:
     busy: bool
 
 
-def board(backend, checker, icons, kind, query="", filt="all") -> Board:
+def board(backend, checker, icons, downloads, kind, query="", filt="all") -> Board:
     pairs = backend.followed_entries(kind)
-    tiles = [make_tile(backend, checker, icons, e, chans) for e, chans in pairs]
+    tiles = [make_tile(backend, checker, icons, downloads, e, chans) for e, chans in pairs]
     counts = {"all": len(tiles), "updates": sum(t.update_waiting for t in tiles),
               "quiet": sum(t.quiet for t in tiles), "failed": sum(t.problem for t in tiles)}
     filt = filt if filt in FILTERS else "all"
@@ -174,7 +208,8 @@ def board(backend, checker, icons, kind, query="", filt="all") -> Board:
              if (filt == "all" or (filt == "updates" and t.update_waiting)
                  or (filt == "quiet" and t.quiet) or (filt == "failed" and t.problem))
              and all(w in t.entry.search_text() for w in words)]
-    busy = checker.any_busy() or icons.busy()
+    busy = (checker.any_busy() or icons.busy() or downloads.any_active()
+            or any(t.status == "checking" for t in tiles))      # a tile waiting for its result
     return Board(kind, tiles, shown, counts, query, filt, busy)
 
 

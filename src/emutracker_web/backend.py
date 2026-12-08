@@ -25,6 +25,11 @@ from .entry import Entry
 KINDS = {"emulator": ("/", "Emulators"), "launcher": ("/launchers", "Launchers"),
          "tool": ("/tools", "Tools")}
 CHANNELS = ("stable", "nightly", "both")
+COLLECTIONS = ("normal", "hoard_lite", "hoard")
+# What downloads use until the Follow and Settings pages (steps 4 and 6) save other choices
+# in webui.json: the desktop app's defaults.
+DOWNLOAD_DEFAULTS = {"oses": list(T.ALL_OSES), "cpu": list(T.CPU_TYPES), "keep_old": 3,
+                     "old_versions": "archive", "collection": "normal", "unpack": False}
 ON_DISK_EVERY = 30          # seconds: how long "what's in the collection" is reused
 
 
@@ -61,14 +66,40 @@ class Backend:
         cfg = T.table_for(kind).get(key) if kind in KINDS else None
         return Entry(kind, key, cfg) if cfg else None
 
+    def webui(self) -> dict:
+        """webui.json as a dict ({} if it's missing or damaged)."""
+        try:
+            data = json.loads(self.webui_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def download_settings(self) -> dict:
+        """The choices downloads use: webui.json's, checked, else DOWNLOAD_DEFAULTS.
+        oses: the operating systems "every build" covers; cpu: CPU types; keep_old: old
+        versions kept in each _archive folder (0 = all); old_versions: archive / delete;
+        collection: normal / hoard_lite / hoard; unpack: unpack archives after download."""
+        data, s = self.webui(), dict(DOWNLOAD_DEFAULTS)
+        if isinstance(data.get("oses"), list):
+            s["oses"] = [o for o in T.ALL_OSES if o in data["oses"]]
+        if isinstance(data.get("cpu"), list) and any(c in T.CPU_TYPES for c in data["cpu"]):
+            s["cpu"] = [c for c in T.CPU_TYPES if c in data["cpu"]]
+        if isinstance(data.get("keep_old"), int) and not isinstance(data["keep_old"], bool) \
+                and 0 <= data["keep_old"] <= 1000:
+            s["keep_old"] = data["keep_old"]
+        if data.get("old_versions") in ("archive", "delete"):
+            s["old_versions"] = data["old_versions"]
+        if data.get("collection") in COLLECTIONS:
+            s["collection"] = data["collection"]
+        if isinstance(data.get("unpack"), bool):
+            s["unpack"] = data["unpack"]
+        return s
+
     # -- what you follow --
     def followed(self):
         """{entry id: "stable" / "nightly" / "both"}. From webui.json once you have chosen
         (the Follow page); until then, what's already in the collection."""
-        try:
-            chosen = json.loads(self.webui_file.read_text(encoding="utf-8")).get("follow")
-        except (OSError, ValueError, AttributeError):
-            chosen = None
+        chosen = self.webui().get("follow")
         if isinstance(chosen, dict):
             return {eid: ch for eid, ch in chosen.items() if isinstance(eid, str) and ch in CHANNELS}
         return self.on_disk()
