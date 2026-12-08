@@ -48,7 +48,9 @@ class Backend:
         self.root = T.set_folders(settings.data_dir)
         T.load_cached_definitions()          # the online list, as last downloaded
         self.token_source = T.load_github_token()
-        self.custom = T.load_custom_emulators(self.root) if self.root.is_dir() else {}
+        self.custom = {}                     # your own entries: {kind: {key: cfg}}
+        self._custom_seen = None             # their files' (size, time) when last read
+        self.reload_custom()
         self._on_disk = (0.0, {})            # (when, {entry id: channel})
         self.usage = None                    # (current bytes, archived bytes, when) or None
         self.measuring = False
@@ -61,6 +63,7 @@ class Backend:
     def entries(self, kind):
         """Every entry of a kind ("emulator", "launcher", "tool"), sorted by name, your own
         entries last (as in the desktop app)."""
+        self.reload_custom()
         table = T.table_for(kind)
         out = [Entry(kind, key, cfg) for key, cfg in list(table.items())]
         out.sort(key=lambda e: (bool(e.cfg.get("custom")), e.name.lower()))
@@ -101,6 +104,56 @@ class Backend:
         if isinstance(data.get("unpack"), bool):
             s["unpack"] = data["unpack"]
         return s
+
+    # -- your own entries --
+    def _custom_stamp(self):
+        out = []
+        for kind in KINDS:
+            try:
+                st = (self.root / T.CUSTOM_FILES[kind]).stat()
+                out.append((st.st_size, st.st_mtime_ns))
+            except OSError:
+                out.append(None)
+        return out
+
+    def reload_custom(self):
+        """Read your own entries again if their files changed (the desktop app or the
+        command line may add or remove some): entries gone from a file leave the list."""
+        stamp = self._custom_stamp()
+        with self.lock:
+            if stamp == self._custom_seen:
+                return
+            for kind, entries in self.custom.items():
+                table = T.table_for(kind)
+                for key in entries:
+                    if table.get(key, {}).get("custom"):
+                        table.pop(key, None)
+            self.custom = T.load_custom_emulators(self.root) if self.root.is_dir() else {}
+            self._custom_seen = stamp
+
+    def add_own(self, cfg, kind):
+        """Save a new entry of your own (in the collection, under its lock). Returns its key;
+        ValueError says what's wrong (a name in use...), T.FolderBusy if another copy of
+        Emu Tracker is working on the collection."""
+        with T.COLLECTION_LOCK.hold(self.root):
+            key = T.add_custom_emulator(self.root, cfg, kind)
+        self._custom_seen = None
+        self.reload_custom()
+        return key
+
+    def remove_own(self, entry):
+        """Take one of your own entries off the list (its files stay) and stop following it."""
+        with T.COLLECTION_LOCK.hold(self.root):
+            entries = dict(T.load_custom(self.root, entry.kind))
+            entries.pop(entry.key, None)
+            T.save_custom(self.root, entry.kind, entries)
+        T.table_for(entry.kind).pop(entry.key, None)
+        self._custom_seen = None
+        self.reload_custom()
+        follow = self.webui().get("follow")
+        if isinstance(follow, dict) and entry.id in follow:
+            follow.pop(entry.id)
+            self.save_webui(follow=follow)
 
     def save_webui(self, **changes):
         """Set keys in webui.json, keeping the others (a temporary file swapped in)."""

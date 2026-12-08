@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Add your own {{ what }} · Emu Tracker{% endblock %}
+{% block head %}{% if c and c.state == "checking" %}<meta http-equiv="refresh" content="1;url=/own/check/{{ c.id }}">{% endif %}{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page">
+  <section class="panel own-page">{% include "_own.html" %}</section>
+</main>
+{% endblock %}

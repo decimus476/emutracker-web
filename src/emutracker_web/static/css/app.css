@@ -480,3 +480,38 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
   .signed-in { display: none; }
   .page { padding: 14px; }
 }
+
+/* ---- Your own entries: the Add window, Remove ---- */
+.follow-tools { display: flex; align-items: center; gap: 10px; }
+.follow-tools .btn[hidden] { display: none; }
+.col-own { text-align: right; white-space: nowrap; }
+tr.just-added td { background: var(--panel); box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.modal:has(.own) { width: min(640px, 96vw); }
+.own { display: flex; flex-direction: column; max-height: 90vh; margin: 0; }
+.own .close { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.own-body { overflow: auto; padding: 8px 22px 16px; display: flex; flex-direction: column; gap: 8px; }
+.own-label { font-weight: 600; font-size: 14px; margin-top: 6px; }
+.own-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.own-row .own-input { flex: 1 1 260px; }
+.own-input { min-height: 38px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 8px;
+  background: var(--field, var(--panel)); color: var(--ink); font: inherit; }
+.own-body > .own-input { width: 100%; box-sizing: border-box; }
+.own-body > .own-short { width: auto; max-width: 320px; }
+.own-links select { min-height: 32px; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); color: var(--ink); font: inherit; }
+.own-checking { margin: 4px 0; font-weight: 600; }
+.own-found { border: 1px solid var(--edge); border-left: 4px solid var(--green); border-radius: 8px; padding: 10px 14px;
+  display: flex; flex-direction: column; gap: 6px; }
+.own-unsure { border-left-color: var(--update); }
+.own-found p { margin: 0; }
+.own-found a { color: var(--link); overflow-wrap: anywhere; }
+.own-warn { color: var(--ink); font-weight: 600; }
+.own-files, .own-links { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto; font-size: 13px; }
+.own-files li, .own-links li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.own-os { min-width: 110px; font-weight: 600; }
+.own-file { flex: 1 1 200px; overflow-wrap: anywhere; }
+.own-bad .own-file { color: var(--red); }
+.own-problem { flex-basis: 100%; color: var(--red); font-weight: 600; }
+.own-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--line); }
+.own-foot > span { flex: 1 1 240px; }
+.own-page .own { max-height: none; }
+.own-unsaved { margin: 0; }

@@ -19,8 +19,9 @@
     <a class="btn btn-ghost" href="{{ back }}">{{ no }}</a>
     {% endif %}
     {% for b in buttons %}
-    <form method="post" action="{{ b.url }}" hx-post="{{ b.url }}" hx-include="#controls"
-          hx-target="#board" hx-swap="outerHTML" data-close-modal>
+    <form method="post" action="{{ b.url }}" hx-post="{{ b.url }}"
+          {%- if b.get("include", "#controls") %} hx-include="{{ b.get("include", "#controls") }}"{% endif %}
+          hx-target="{{ b.get("target", "#board") }}" hx-swap="{{ b.get("swap", "outerHTML") }}" data-close-modal>
       {% for k, v in b.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
       <button type="submit" class="btn btn-{{ b.style }}">{{ b.label }}</button>
     </form>

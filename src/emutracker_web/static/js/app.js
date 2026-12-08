@@ -76,7 +76,36 @@
       }
       if (!target.open) target.showModal();
       setUpNotes(target);
+      warnUnsaved(target);
     }
+  });
+
+  // Adding or removing your own entry reloads the Follow page: say so if it has unsaved changes
+  function warnUnsaved(dialog) {
+    var form = document.querySelector("[data-follow-form][data-dirty]");
+    var place = dialog.querySelector(".own-body, .ask-title");
+    if (!form || !place || dialog.querySelector(".own-unsaved")) return;
+    var p = document.createElement("p");
+    p.className = "notice own-unsaved";
+    p.textContent = "This page has unsaved changes: they're lost when it reloads after this. " +
+      "Cancel and save them first to keep them.";
+    if (place.classList.contains("ask-title")) place.after(p);
+    else place.prepend(p);
+  }
+
+  // the Add window was checked again: it replaced itself, so the warning goes back in
+  document.addEventListener("htmx:afterSettle", function (e) {
+    var modal = document.getElementById("modal");
+    if (modal && modal.open && modal.contains(e.detail.elt)) warnUnsaved(modal);
+  });
+
+  // Close and Cancel in a window are links (for pages without scripts): here they close it
+  document.addEventListener("click", function (e) {
+    var link = e.target.closest("[data-close-dialog]");
+    var dialog = link && link.closest("dialog");
+    if (!dialog) return;
+    e.preventDefault();
+    dialog.close();
   });
 
   // a question's answer was sent: close the window
@@ -147,8 +176,9 @@
         if (t.getAttribute("data-follow-tab") === kind) t.setAttribute("aria-current", "true");
         else t.removeAttribute("aria-current");
       });
-      form.querySelectorAll("[data-follow-panel], [data-follow-count]").forEach(function (p) {
-        p.hidden = (p.getAttribute("data-follow-panel") || p.getAttribute("data-follow-count")) !== kind;
+      form.querySelectorAll("[data-follow-panel], [data-follow-count], [data-follow-add]").forEach(function (p) {
+        p.hidden = (p.getAttribute("data-follow-panel") || p.getAttribute("data-follow-count") ||
+                    p.getAttribute("data-follow-add")) !== kind;
       });
       form.querySelector("[data-follow-kind]").value = kind;
       history.replaceState(null, "", "/follow?kind=" + encodeURIComponent(kind));
@@ -172,9 +202,10 @@
     form.addEventListener("change", function () {
       count();
       note.textContent = "You have unsaved changes.";
+      form.setAttribute("data-dirty", "");
     });
     form.addEventListener("reset", function () {
-      setTimeout(function () { count(); note.textContent = first; }, 0);
+      setTimeout(function () { count(); note.textContent = first; form.removeAttribute("data-dirty"); }, 0);
     });
   }
 

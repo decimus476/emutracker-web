@@ -1,0 +1,94 @@
+{# The Add your own window (in the page's dialog, or on a page of its own without htmx) #}
+{% set back = "/follow?kind=" ~ kind %}
+{% set checking = c and c.state == "checking" %}
+<form id="own-window" class="own" method="post" action="/own/check"
+      hx-post="/own/check" hx-target="#own-window" hx-swap="outerHTML">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  {% if c %}<input type="hidden" name="check" value="{{ c.id }}">{% endif %}
+  <div class="notes-head">
+    <h2 class="notes-title">Add your own {{ what }}</h2>
+    <a class="close" href="{{ back }}" aria-label="Close" data-close-dialog>×</a>
+  </div>
+
+  <div class="own-body">
+    <label class="own-label" for="own-link">Paste a link to the project or to a download</label>
+    <div class="own-row">
+      <input id="own-link" class="own-input" type="url" name="link" value="{{ link }}" maxlength="2000"
+             placeholder="https://github.com/owner/project" autocomplete="off" spellcheck="false"{% if not c %} autofocus{% endif %}>
+      <button type="submit" name="action" value="check" class="btn btn-dark"{% if checking %} disabled{% endif %}>Check</button>
+    </div>
+    <p class="muted small">GitHub, GitLab, Codeberg and other Forgejo / Gitea sites, SourceForge, or a link straight to a file.</p>
+
+    {% if checking %}
+    <p class="own-checking" role="status" hx-get="/own/check/{{ c.id }}" hx-trigger="load delay:1s"
+       hx-target="#own-window" hx-swap="outerHTML">Checking…</p>
+    {% elif c and c.state == "problem" %}
+    <div class="error" role="alert"><p>{{ c.problem }}</p></div>
+    {% elif c and c.state == "project" %}
+    {% set site, path, url = c.site %}
+    <div class="own-found{% if c.unread %} own-unsure{% endif %}">
+      <p class="own-found-head"><strong>{{ "A project link" if c.unread else "Found it" }}</strong> · {{ site }}: <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ path }}</a></p>
+      {% if c.unread %}
+      <p class="own-warn">{{ c.unread }} You can still add it: it's checked again with the others.</p>
+      {% else %}
+      <p class="small">Latest release <strong>{{ c.rel.version }}</strong>{% if c.rel.date %} · {{ c.rel.date }}{% endif %}</p>
+      <ul class="own-files">
+        {% for what, fname, size in c.files %}
+        <li><span class="own-os">{{ what or "Not sorted" }}</span> <span class="own-file">{{ fname }}</span>{% if size %} <span class="muted">{{ human(size) }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <p class="muted small">Downloads follow your choices on the Follow page (systems, formats, CPU types).</p>
+      {% endif %}
+    </div>
+    {% elif c and c.state == "files" %}
+    <div class="own-found">
+      <p class="own-found-head"><strong>That's a download</strong> · Emu Tracker can't look for newer versions of a plain link: when there's a new one, remove this entry and add it again.</p>
+      <ul class="own-links">
+        {% for l in c.links %}
+        <li{% if l.problem %} class="own-bad"{% endif %}>
+          <span class="own-file">{{ l.name or l.url }}{% if l.size %} <span class="muted">{{ human(l.size) }}</span>{% endif %}</span>
+          {% if l.problem %}
+          <span class="own-problem">{{ l.problem }}</span>
+          {% else %}
+          <select name="os_{{ loop.index0 }}" aria-label="System for {{ l.name or l.url }}">
+            <option value=""{% if not l.os %} selected{% endif %}>Pick a system…</option>
+            {% for o in oses %}<option{% if o == l.os %} selected{% endif %}>{{ o }}</option>{% endfor %}
+          </select>
+          {% endif %}
+          <button type="submit" name="action" value="drop:{{ loop.index0 }}" class="btn btn-small" aria-label="Remove this link" title="Remove this link">×</button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if c.links|length < 20 %}
+      <div class="own-row">
+        <input class="own-input" type="url" name="more" maxlength="2000" placeholder="Another download link (another system or CPU type)" aria-label="Another download link" autocomplete="off" spellcheck="false">
+        <button type="submit" name="action" value="more" class="btn btn-small">+ Add another download link</button>
+      </div>
+      {% endif %}
+      <label class="own-label" for="own-version">Version <span class="muted small">(optional: shown on the dashboard)</span></label>
+      <input id="own-version" class="own-input own-short" name="version" value="{{ entry_version }}" maxlength="40" placeholder="e.g. 2.1">
+    </div>
+    {% endif %}
+
+    {% if c and c.state in ("project", "files") %}
+    <label class="own-label" for="own-name">Name</label>
+    <input id="own-name" class="own-input own-short" name="name" value="{{ entry_name }}" maxlength="60" required>
+    {% if kind == "emulator" %}
+    <label class="own-label" for="own-about">Systems <span class="muted small">(optional, separated by commas: SNES, Game Boy)</span></label>
+    {% else %}
+    <label class="own-label" for="own-about">About <span class="muted small">(optional: a few words)</span></label>
+    {% endif %}
+    <input id="own-about" class="own-input" name="about" value="{{ about }}" maxlength="200">
+    <label class="opt"><input type="checkbox" name="follow" value="on"{% if follow_it %} checked{% endif %}> Follow it (stable releases)</label>
+    {% endif %}
+
+    {% if error %}<div class="error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  </div>
+
+  <div class="own-foot">
+    <span class="muted small">Kept with your collection, so the desktop app and the command line have it too.</span>
+    <a class="btn btn-ghost" href="{{ back }}" data-close-dialog>Cancel</a>
+    <button type="submit" class="btn btn-go" formaction="/own/add" hx-post="/own/add"
+            {%- if not (c and c.ready) %} disabled title="Check the link first"{% endif %}>Add</button>
+  </div>
+</form>

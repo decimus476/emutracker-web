@@ -26,7 +26,7 @@ from fastapi.templating import Jinja2Templates
 from emutracker import tracker as T
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from . import __version__, dashboard, follow, notes, plans
+from . import __version__, dashboard, follow, notes, own, plans
 from .activity import ActivityLog, Tee
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
 from .backend import KINDS, Backend, channels_of
@@ -103,11 +103,13 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                       settings.web_dir / "projects.json", clock, report=activity.add)
     icons = Icons(settings.web_dir / "icons", clock)
     downloads = Downloads(backend, checker, activity)
+    own_checks = own.Checks(clock)
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.lockout = lockout
     app.state.backend, app.state.checker, app.state.icons = backend, checker, icons
     app.state.activity, app.state.downloads = activity, downloads
+    app.state.own_checks = own_checks
     app.state.live_seconds = LIVE_SECONDS
     templates.env.globals["human"] = plans.human
     if background:
@@ -217,14 +219,22 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                           name=f"tab_{title.lower()}")
 
     # -- the Follow page --
-    def follow_page(request, choices, kind="emulator", saved=False, status=200):
+    def follow_page(request, choices, kind="emulator", saved=False, status=200, news="", added=""):
         return page(request, "follow.html", status=status, title="Follow", active="/follow",
-                    kind=kind if kind in KINDS else "emulator", saved=saved,
-                    **follow.context(backend, checker, choices))
+                    kind=kind if kind in KINDS else "emulator", saved=saved, news=news,
+                    added=added, **follow.context(backend, checker, choices))
 
     @app.get("/follow")
-    def show_follow(request: Request, kind: str = "emulator", saved: str = ""):
-        return follow_page(request, follow.current(backend), kind, saved=bool(saved))
+    def show_follow(request: Request, kind: str = "emulator", saved: str = "", added: str = "",
+                    removed: str = ""):
+        news = ""
+        if added:
+            entry = backend.entry(kind, added)
+            news = f"Added {entry.name}." if entry else ""
+        elif removed:
+            news = f"Removed {removed[:60]}: its files stay in your collection."
+        return follow_page(request, follow.current(backend), kind, saved=bool(saved), news=news,
+                           added=added)
 
     @app.post("/follow")
     async def save_follow(request: Request):
@@ -240,6 +250,122 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         activity.add(f"Follow choices saved: {n} entr{'y' if n == 1 else 'ies'} followed")
         checker.check_stale(pairs)                     # what's newly followed, at once
         return RedirectResponse("/follow?" + urlencode({"kind": kind, "saved": 1}), status_code=303)
+
+    # -- your own entries: the Add window, Add, Remove --
+    def own_window(request, kind, c=None, error="", status=200, **typed):
+        kind = kind if kind in KINDS else "emulator"
+        ctx = dict(kind=kind, what=T.CUSTOM_WHAT[kind], c=c, error=error, oses=T.ALL_OSES,
+                   human=plans.human,
+                   entry_name=typed.get("name", c.name if c else ""),
+                   about=typed.get("about", c.about if c else ""),
+                   follow_it=typed.get("follow", c.follow if c else True),
+                   entry_version=typed.get("version", c.version if c else ""),
+                   link=typed.get("link", c.link if c else ""))
+        if request.headers.get("hx-request"):           # (htmx doesn't show 4xx answers)
+            return templates.TemplateResponse(request, "_own.html", ctx)
+        return page(request, "own.html", status=status, title=f"Add your own {ctx['what']}",
+                    active="/follow", modal=False, **ctx)
+
+    def typed(form):
+        return dict(name=(form.get("name") or "").strip()[:100], about=(form.get("about") or "")[:300],
+                    follow=form.get("follow") in ("on", "1") if "name" in form else True, version=(form.get("version") or "")[:40])
+
+    @app.get("/own/add")
+    def own_add_window(request: Request, kind: str = "emulator"):
+        return own_window(request, kind)
+
+    @app.post("/own/check")
+    async def own_check(request: Request):
+        form = await request.form()
+        kind = form.get("kind", "emulator")
+        kind = kind if kind in KINDS else "emulator"
+        action = form.get("action") or "check"
+        prev = own_checks.get(form.get("check"))
+        if prev and prev.state == "files" and (action == "more" or action.startswith("drop:")):
+            rows = [(l.url, form.get(f"os_{i}") or l.os) for i, l in enumerate(prev.links)]
+            if action == "more" and (form.get("more") or "").strip():
+                rows.append(((form.get("more") or "").strip()[:2000], ""))
+            elif action.startswith("drop:") and action[5:].isdigit():
+                rows = [r for i, r in enumerate(rows) if i != int(action[5:])]
+            if not rows:
+                return own_window(request, kind, **typed(form), link="")
+            c = own_checks.start(kind, prev.link, rows, **typed(form))
+        else:
+            c = own_checks.start(kind, (form.get("link") or "")[:2000], **typed(form))
+        return own_window(request, kind, c)
+
+    @app.get("/own/check/{check_id}")
+    def own_check_result(request: Request, check_id: str):
+        c = own_checks.get(check_id)
+        if c is None:
+            return own_window(request, "emulator", error="That check has expired: paste the link again.")
+        return own_window(request, c.kind, c)
+
+    @app.post("/own/add")
+    async def own_add(request: Request):
+        form = await request.form()
+        c = own_checks.get(form.get("check"))
+        kind = c.kind if c else form.get("kind", "emulator")
+        values = typed(form)
+        os_choices = {int(k[3:]): v for k, v in form.items() if k.startswith("os_") and k[3:].isdigit()}
+        try:
+            cfg = own.entry_cfg(c, values["name"], values["about"], values["version"], kind, os_choices)
+            key = backend.add_own(cfg, kind)
+        except T.FolderBusy:
+            return own_window(request, kind, c, status=409, **values,
+                              error="Another copy of Emu Tracker is working on the collection. Try again when it's done.")
+        except (ValueError, OSError) as e:
+            return own_window(request, kind, c, status=400, **values, error=own.sentence(e))
+        entry = backend.entry(kind, key)
+        activity.add(f"Added your own {T.CUSTOM_WHAT[kind]}: {entry.name}")
+        if values["follow"]:
+            chosen = backend.followed()
+            chosen[entry.id] = "stable"
+            backend.save_webui(follow=chosen)
+            checker.check(entry, False)
+        url = "/follow?" + urlencode({"kind": kind, "added": key}) + f"#f-{kind}-{key}"
+        if request.headers.get("hx-request"):
+            return Response(status_code=204, headers={"HX-Redirect": url})
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/ask/remove/{kind}/{key}")
+    def ask_remove(request: Request, kind: str, key: str):
+        entry = backend.entry(kind, key)
+        if entry is None or not entry.cfg.get("custom"):
+            return PlainTextResponse("No such entry of your own.", status_code=404)
+        back = "/follow?" + urlencode({"kind": kind})
+        if downloads.latest_for(entry.id) and downloads.latest_for(entry.id).active:
+            return ask(request, f"Remove {entry.name}?", [], [
+                f"{entry.name} is downloading. Wait for it to finish, or cancel it, then remove it."],
+                [], no="Close", back=back, active="/follow")
+        folder = f"{T.folder_of(backend.root, kind).name}/{entry.name}"
+        return ask(request, f"Remove {entry.name}?", [], [
+            f"It comes off the list here, in the desktop app and on the command line. Its files "
+            f"stay in your collection, in {folder}.",
+            "To change where its releases come from, remove it and add it again."],
+            [{"url": f"/own/remove/{kind}/{key}", "label": "Remove", "style": "warn", "fields": {},
+              "include": "", "target": "this", "swap": "none"}], no="Keep it", back=back,
+            active="/follow")
+
+    @app.post("/own/remove/{kind}/{key}")
+    def own_remove(request: Request, kind: str, key: str):
+        entry = backend.entry(kind, key)
+        if entry is None or not entry.cfg.get("custom"):
+            return PlainTextResponse("No such entry of your own.", status_code=404)
+        job = downloads.latest_for(entry.id)
+        if job is not None and job.active:
+            return PlainTextResponse(f"{entry.name} is downloading: wait for it, or cancel it first.",
+                                     status_code=409)
+        try:
+            backend.remove_own(entry)
+        except T.FolderBusy:
+            return PlainTextResponse("Another copy of Emu Tracker is working on the collection. "
+                                     "Try again when it's done.", status_code=409)
+        activity.add(f"Removed your own {T.CUSTOM_WHAT[kind]}: {entry.name} (its files stay)")
+        url = "/follow?" + urlencode({"kind": kind, "removed": entry.name})
+        if request.headers.get("hx-request"):
+            return Response(status_code=204, headers={"HX-Redirect": url})
+        return RedirectResponse(url, status_code=303)
 
     # -- the dashboards: Emulators, Launchers, Tools --
     def board_context(kind, query, filt):
@@ -313,12 +439,12 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             downloads.enqueue(s.entry, s.nightly, s.names, s.label)
         backend.on_disk(fresh=True)
 
-    def ask(request: Request, question, steps, text, buttons, no="Not now", back="/"):
+    def ask(request: Request, question, steps, text, buttons, no="Not now", back="/", active=None):
         """A question asked first (a window, or a page of its own without htmx)."""
         ctx = dict(question=question, steps=steps, text=text, buttons=buttons, no=no, back=back)
         if request.headers.get("hx-request"):
             return templates.TemplateResponse(request, "_ask.html", dict(ctx, modal=True))
-        return page(request, "ask.html", active=back, modal=False, **ctx)
+        return page(request, "ask.html", active=active or back, modal=False, **ctx)
 
     def size_text(steps, settings):
         files, size, unsized, unknown = plans.summary(steps)
@@ -340,7 +466,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         if not steps:
             return ask(request, "Everything is up to date", [], [
                 "Nothing you follow has a newer release than the files you have. Check now "
-                "looks for new releases."], [], no="Close", back=back)
+                "looks for new releases."], [], no="Close", back=back, active="/follow")
         n = len({s.entry.id for s in steps})
         hoard = plans.hoarding(settings_)
         text = [size_text(steps, settings_)]

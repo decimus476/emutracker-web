@@ -184,10 +184,14 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
         Emu Tracker's: x86-64, ARM64, x86 32-bit, ARM 32-bit), collection mode and old
         versions to keep. "Every build" now means the command line's rules
         (`T.choose_files`), so the formats and CPU types count. Defaults: everything ticked.
-  - [ ] **5. Your own entries:** the mock-up approved first, then Add (GitHub, GitLab,
+  - [x] **5. Your own entries:** the mock-up approved first, then Add (GitHub, GitLab,
         Codeberg / Forgejo / Gitea, SourceForge or direct links) and Remove. Needs an Emu Tracker
         release whose custom entries accept GitLab, Forgejo and SourceForge (its roadmap, 1.8.0);
-        the Dockerfile moves to that version first.
+        the Dockerfile moves to that version first. Built as approved: "+ Add your own" on the
+        Follow page opens a window where a pasted link is checked in the background (the
+        project and its latest files, or direct download links with a system each); a project
+        already on the list is pointed out; Remove asks first and leaves the files. Entries
+        added or removed by the desktop app or the command line show up on the next page load.
   - [ ] **6. Settings** and the built-in schedule (trim, token, network path, theme, account).
   - [ ] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
         layout, a dark-mode pass over every screen.

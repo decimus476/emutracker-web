@@ -7,6 +7,7 @@
     <h1 class="page-title">Choose what to follow</h1>
     <p class="muted">Pick the projects to keep up to date and which builds to keep. Update all and the downloads follow these choices.</p>
   </div>
+  {% if news %}<p class="notice" role="status">{{ news }}</p>{% endif %}
   {% if choices.errors %}
   <div class="error" role="alert">
     <p>Not saved yet:</p>
@@ -26,8 +27,14 @@
             <a class="follow-tab" href="/follow?kind={{ t.kind }}" data-follow-tab="{{ t.kind }}"{% if t.kind == kind %} aria-current="true"{% endif %}>{{ t.title }}</a>
             {% endfor %}
           </nav>
-          <span class="muted small">
-            {% for t in tables %}<span data-follow-count="{{ t.kind }}"{% if t.kind != kind %} hidden{% endif %}><span data-n>{{ t.followed }}</span> of {{ t.rows|length }} followed</span>{% endfor %}
+          <span class="follow-tools">
+            <span class="muted small">
+              {% for t in tables %}<span data-follow-count="{{ t.kind }}"{% if t.kind != kind %} hidden{% endif %}><span data-n>{{ t.followed }}</span> of {{ t.rows|length }} followed</span>{% endfor %}
+            </span>
+            {% for t in tables %}
+            <a class="btn btn-small" href="/own/add?kind={{ t.kind }}" hx-get="/own/add?kind={{ t.kind }}" hx-target="#modal" hx-swap="innerHTML"
+               data-follow-add="{{ t.kind }}"{% if t.kind != kind %} hidden{% endif %}>+ Add your own</a>
+            {% endfor %}
           </span>
         </div>
         {% for t in tables %}
@@ -40,12 +47,13 @@
                 <th scope="col">{{ "Systems" if t.kind == "emulator" else "About" }}</th>
                 <th scope="col">Status</th>
                 <th scope="col">Channel</th>
+                <th scope="col"><span class="visually-hidden">Your own entries</span></th>
               </tr>
             </thead>
             <tbody>
               {% for r in t.rows %}
               {% set rid = "f-" ~ r.entry.kind ~ "-" ~ r.entry.key %}
-              <tr id="{{ rid }}">
+              <tr id="{{ rid }}"{% if r.entry.key == added %} class="just-added"{% endif %}>
                 <td class="col-tick"><input type="checkbox" id="{{ rid }}-on" name="follow" value="{{ r.entry.id }}"{% if r.on %} checked{% endif %}></td>
                 <td class="follow-name">
                   <label for="{{ rid }}-on">{{ r.entry.name }}</label>
@@ -62,6 +70,12 @@
                   </select>
                   {% else %}
                   <span class="muted small" title="This project has no nightly or pre-release builds">Stable</span>
+                  {% endif %}
+                </td>
+                <td class="col-own">
+                  {% if r.entry.cfg.get("custom") %}
+                  <a class="btn btn-small" href="/ask/remove/{{ r.entry.kind }}/{{ r.entry.key }}" hx-get="/ask/remove/{{ r.entry.kind }}/{{ r.entry.key }}"
+                     hx-target="#modal" hx-swap="innerHTML" aria-label="Remove {{ r.entry.name }}">Remove</a>
                   {% endif %}
                 </td>
               </tr>
@@ -118,4 +132,5 @@
     </div>
   </form>
 </main>
+<dialog id="modal" class="modal"></dialog>
 {% endblock %}
