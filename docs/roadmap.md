@@ -142,7 +142,12 @@ Downloads.
   the app and the command line keep them (`custom_emulators.json`... in the collection, through
   Emu Tracker's `add_custom_emulator` / `save_custom`), marked CUSTOM, and work like any other
   entry. **Remove** (Follow page, asks first) takes one off the list; its files stay on disk.
-  No editing, as in the app: remove and add again. Mock-up to be approved before building it.
+  No editing, as in the app: remove and add again. **Mock-up approved 2026-12-08** (the design
+  canvas, "Follow – Add your own"): styled like the web page's own windows, not the desktop
+  dialog, and **link first**: one field ("Paste a link to the project or to a download") and
+  Check; then "Found it" with the latest release and its files sorted by system, or "That's a
+  download" (its system, + Add another download link, an optional version), or a problem; only
+  then Name (filled in), Systems / About and Follow it; Add works once the check has passed.
 - **Follow page:** the projects table (follow tick, systems, status, channel per entry) for
   Emulators / Launchers / Tools, plus systems to download for, Linux formats, CPU types, the
   collection mode (normal / hoard lite / hoard) and old versions to keep. Channels are chosen only
