@@ -26,13 +26,14 @@ setup).
 | `src/emutracker_web/backend.py` | `Backend`: Emu Tracker's folders and lists for this process, the entries of each kind, what you follow (`webui.json`'s `"follow"`, else what's on disk), disk space. |
 | `src/emutracker_web/releases.py` | `ReleaseStore` (`/config/web/releases.json`) and `Checker`: release checks in the background, archived projects (`projects.json`). |
 | `src/emutracker_web/jobs.py` | `Downloads`: the download queue (two at a time), each `Job`'s progress, pause / resume / cancel; `_job`, `_remap` and the progress class are copied (see below). |
-| `src/emutracker_web/plans.py` | What Update, Download and Update all would fetch (the steps the questions list, with sizes). |
+| `src/emutracker_web/plans.py` | What Update, Download and Update all would fetch (the steps the questions list, with sizes); `wanted_names`: "every build" by the Follow page's choices (`T.choose_files`). |
+| `src/emutracker_web/follow.py` | The Follow page: its rows, reading and checking the submitted form, saving `webui.json` (`follow`, `oses`, `formats`, `cpu`, `collection`, `keep_old`). |
 | `src/emutracker_web/activity.py` | `ActivityLog` (the last 1,000 lines) and `Tee`, which copies the backend's printed output into it (not the web server's request lines). |
 | `src/emutracker_web/dashboard.py` | What each tile shows (its status, versions, buttons), the filters and search, the status strip. |
 | `src/emutracker_web/icons.py` | Icons fetched in the background, cached in `/config/web/icons`; only real pictures are served. |
 | `src/emutracker_web/notes.py` | Release notes as safe HTML (`markdown-it-py`, no raw HTML, safe links only). |
 | `src/emutracker_web/entry.py`, `ondisk.py` | Copied from Emu Tracker's desktop app (see below). |
-| `src/emutracker_web/templates/` | Jinja2 pages: `base.html`, `_topbar.html`, `dashboard.html` (with `_board.html`, `_tile.html`: htmx swaps `#board` alone for searches, filters and the refresh while checking), `_jobs.html` and `_activity.html` (the side column, refreshed through `/events`), `_ask.html` (questions before Update all, Download, Cancel; `ask.html` without htmx), `_notes.html` (the Notes window, or a page of its own without htmx). |
+| `src/emutracker_web/templates/` | Jinja2 pages: `base.html`, `_topbar.html`, `dashboard.html` (with `_board.html`, `_tile.html`: htmx swaps `#board` alone for searches, filters and the refresh while checking), `_jobs.html` and `_activity.html` (the side column, refreshed through `/events`), `_ask.html` (questions before Update all, Download, Cancel; `ask.html` without htmx), `follow.html` (one form holding all three tables; the tabs only show one), `_notes.html` (the Notes window, or a page of its own without htmx). |
 | `src/emutracker_web/static/` | CSS (light and dark through CSS variables), `app.js`, bundled `htmx.min.js` (2.0.11), Russo One + OFL, the logo. |
 | `docker/` | `Dockerfile` (`FROM ghcr.io/decimus476/emutracker:<version>`), `entrypoint.sh`. |
 | `requirements.txt`, `requirements-dev.txt` | Pinned packages for the image / for the tests. |

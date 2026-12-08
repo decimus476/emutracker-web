@@ -173,7 +173,12 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
         all (asks first), Retry, the activity log. Download (nothing on disk yet) asks first
         too; download settings come from `webui.json` (defaults until step 6). Tried live with a
         real download (extract-xiso, Linux) on 2026-12-08.
-  - [ ] **4. Follow page** and `webui.json`.
+  - [x] **4. Follow page** and `webui.json`: the projects table (follow tick, systems or
+        description, status from what's already known, channel) on Emulators / Launchers /
+        Tools tabs that keep unsaved ticks, systems, Linux formats, CPU types (all four of
+        Emu Tracker's: x86-64, ARM64, x86 32-bit, ARM 32-bit), collection mode and old
+        versions to keep. "Every build" now means the command line's rules
+        (`T.choose_files`), so the formats and CPU types count. Defaults: everything ticked.
   - [ ] **5. Your own entries:** the mock-up approved first, then Add (GitHub, GitLab,
         Codeberg / Forgejo / Gitea, SourceForge or direct links) and Remove. Needs an Emu Tracker
         release whose custom entries accept GitLab, Forgejo and SourceForge (its roadmap, 1.8.0);

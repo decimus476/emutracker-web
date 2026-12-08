@@ -5,7 +5,7 @@
     <h2>Welcome to Emu Tracker</h2>
     <p class="muted">You're not following anything yet. Pick the emulators, launchers and tools you want to keep, and which systems to download them for.</p>
     <a class="btn btn-go btn-link" href="/follow">Choose what to follow</a>
-    <p class="muted small">Until you choose, this page shows what's already in your collection.</p>
+    {% if not follow_saved %}<p class="muted small">Until you choose, this page shows what's already in your collection.</p>{% endif %}
   </div>
   {% elif not b.tiles %}
   <div class="empty panel">

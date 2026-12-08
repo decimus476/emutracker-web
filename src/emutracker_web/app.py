@@ -26,7 +26,7 @@ from fastapi.templating import Jinja2Templates
 from emutracker import tracker as T
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from . import __version__, dashboard, notes, plans
+from . import __version__, dashboard, follow, notes, plans
 from .activity import ActivityLog, Tee
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
 from .backend import KINDS, Backend, channels_of
@@ -55,8 +55,9 @@ SECURITY_HEADERS = {
 
 # The tabs in the top bar: the three dashboards, then the pages not built yet, which show a
 # note saying which build step brings them.
-PLACEHOLDERS = [("/follow", "Follow", 4), ("/settings", "Settings", 6)]
-TABS = [(href, title) for href, title in KINDS.values()] + [(h, t) for h, t, _ in PLACEHOLDERS]
+PLACEHOLDERS = [("/settings", "Settings", 6)]
+TABS = ([(href, title) for href, title in KINDS.values()] + [("/follow", "Follow")]
+        + [(h, t) for h, t, _ in PLACEHOLDERS])
 
 log = logging.getLogger("emutracker_web")
 
@@ -215,6 +216,31 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         app.add_api_route(href, tab_route(title, step), methods=["GET"],
                           name=f"tab_{title.lower()}")
 
+    # -- the Follow page --
+    def follow_page(request, choices, kind="emulator", saved=False, status=200):
+        return page(request, "follow.html", status=status, title="Follow", active="/follow",
+                    kind=kind if kind in KINDS else "emulator", saved=saved,
+                    **follow.context(backend, checker, choices))
+
+    @app.get("/follow")
+    def show_follow(request: Request, kind: str = "emulator", saved: str = ""):
+        return follow_page(request, follow.current(backend), kind, saved=bool(saved))
+
+    @app.post("/follow")
+    async def save_follow(request: Request):
+        form = await request.form()
+        kind = form.get("kind", "emulator")
+        kind = kind if kind in KINDS else "emulator"
+        choices = follow.from_form(backend, form)
+        if choices.errors:
+            return follow_page(request, choices, kind, status=400)
+        follow.save(backend, choices)
+        pairs = backend.followed_entries()
+        n = len(pairs)
+        activity.add(f"Follow choices saved: {n} entr{'y' if n == 1 else 'ies'} followed")
+        checker.check_stale(pairs)                     # what's newly followed, at once
+        return RedirectResponse("/follow?" + urlencode({"kind": kind, "saved": 1}), status_code=303)
+
     # -- the dashboards: Emulators, Launchers, Tools --
     def board_context(kind, query, filt):
         query = (query or "")[:100]
@@ -225,6 +251,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         return dict(b=b, kind=kind, page_url=href, title=title, filters=dashboard.FILTERS,
                     strip=dashboard.status_strip(backend, checker, clock),
                     followed_any=bool(b.tiles) or bool(backend.followed()),
+                    follow_saved=backend.follow_saved(),
                     **side_context())
 
     def side_context():
@@ -296,8 +323,11 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     def size_text(steps, settings):
         files, size, unsized, unknown = plans.summary(steps)
         text = f"{files} file{'' if files == 1 else 's'}" + (f", about {plans.human(size)}" if size else "")
-        if unsized:
-            text += f" + {unsized} whose size the site doesn't publish"
+        if unsized and unsized == files:            # (unsized files are among the files)
+            text += " (the site doesn't publish their sizes)" if files > 1 else \
+                " (the site doesn't publish its size)"
+        elif unsized:
+            text += f" ({unsized} of them without a published size)"
         if unknown:
             text += f"; {unknown} release{'' if unknown == 1 else 's'} not checked yet (sizes unknown)"
         return text + "."

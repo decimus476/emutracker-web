@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Follow · Emu Tracker{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page follow">
+  <div class="page-head">
+    <h1 class="page-title">Choose what to follow</h1>
+    <p class="muted">Pick the projects to keep up to date and which builds to keep. Update all and the downloads follow these choices.</p>
+  </div>
+  {% if choices.errors %}
+  <div class="error" role="alert">
+    <p>Not saved yet:</p>
+    <ul>{% for e in choices.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% elif not saved_before %}
+  <p class="notice">Until you save this page, the dashboard follows what's already in your collection: those are ticked below.</p>
+  {% endif %}
+
+  <form method="post" action="/follow" class="follow-form" data-follow-form>
+    <input type="hidden" name="kind" value="{{ kind }}" data-follow-kind>
+    <div class="follow-grid">
+      <section class="panel follow-projects" aria-label="Projects">
+        <div class="follow-head">
+          <nav class="follow-tabs" aria-label="Kind of project">
+            {% for t in tables %}
+            <a class="follow-tab" href="/follow?kind={{ t.kind }}" data-follow-tab="{{ t.kind }}"{% if t.kind == kind %} aria-current="true"{% endif %}>{{ t.title }}</a>
+            {% endfor %}
+          </nav>
+          <span class="muted small">
+            {% for t in tables %}<span data-follow-count="{{ t.kind }}"{% if t.kind != kind %} hidden{% endif %}><span data-n>{{ t.followed }}</span> of {{ t.rows|length }} followed</span>{% endfor %}
+          </span>
+        </div>
+        {% for t in tables %}
+        <div class="follow-table" data-follow-panel="{{ t.kind }}"{% if t.kind != kind %} hidden{% endif %}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" class="col-tick"><span class="visually-hidden">Follow</span></th>
+                <th scope="col">Project</th>
+                <th scope="col">{{ "Systems" if t.kind == "emulator" else "About" }}</th>
+                <th scope="col">Status</th>
+                <th scope="col">Channel</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in t.rows %}
+              {% set rid = "f-" ~ r.entry.kind ~ "-" ~ r.entry.key %}
+              <tr id="{{ rid }}">
+                <td class="col-tick"><input type="checkbox" id="{{ rid }}-on" name="follow" value="{{ r.entry.id }}"{% if r.on %} checked{% endif %}></td>
+                <td class="follow-name">
+                  <label for="{{ rid }}-on">{{ r.entry.name }}</label>
+                  {% if r.entry.cfg.get("custom") %}<span class="badge badge-custom" title="One of your own entries">CUSTOM</span>{% endif %}
+                </td>
+                <td class="muted small">{{ r.entry.subtitle }}</td>
+                <td>{% if r.tag %}<span class="tag tag-{{ r.status }}"{% if r.tag_title %} title="{{ r.tag_title }}"{% endif %}>{{ r.tag }}</span>{% else %}<span class="muted small" title="Checked once you follow it">–</span>{% endif %}</td>
+                <td>
+                  {% if r.entry.nightly_ok %}
+                  <select name="ch:{{ r.entry.id }}" aria-label="Channel for {{ r.entry.name }}">
+                    <option value="stable"{% if r.channel == "stable" %} selected{% endif %}>Stable</option>
+                    <option value="nightly"{% if r.channel == "nightly" %} selected{% endif %}>{{ r.nightly_name }}</option>
+                    <option value="both"{% if r.channel == "both" %} selected{% endif %}>Both</option>
+                  </select>
+                  {% else %}
+                  <span class="muted small" title="This project has no nightly or pre-release builds">Stable</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endfor %}
+      </section>
+
+      <aside class="follow-side">
+        <fieldset class="panel box">
+          <legend>Systems to download for</legend>
+          <div class="opts">
+            {% for o in oses %}
+            <label class="opt"{% if os_help.get(o) %} title="{{ os_help[o] }}"{% endif %}><input type="checkbox" name="os" value="{{ o }}"{% if o in choices.oses %} checked{% endif %}> {{ o }}</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <fieldset class="panel box">
+          <legend>Linux formats</legend>
+          <div class="opts">
+            {% for key, label in formats.items() %}
+            <label class="opt" title="{{ format_help[key] }}"><input type="checkbox" name="format" value="{{ key }}"{% if key in choices.formats %} checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <fieldset class="panel box">
+          <legend>CPU types</legend>
+          <div class="opts">
+            {% for key, label in cpus.items() %}
+            <label class="opt" title="{{ cpu_help[key] }}"><input type="checkbox" name="cpu" value="{{ key }}"{% if key in choices.cpu %} checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+          </div>
+          <p class="muted small">A system with no build for these gets the builds it has.</p>
+        </fieldset>
+        <fieldset class="panel box">
+          <legend>Collection</legend>
+          {% for key, (label, text) in collections.items() %}
+          <label class="opt opt-top"><input type="radio" name="collection" value="{{ key }}"{% if key == choices.collection %} checked{% endif %}> <span><strong>{{ label }}</strong> · {{ text }}</span></label>
+          {% endfor %}
+          <label class="opt keep">Keep old versions
+            <input type="number" name="keep_old" value="{{ choices.keep_old }}" min="0" max="1000" required>
+            <span class="muted small">(0 = keep all)</span>
+          </label>
+        </fieldset>
+      </aside>
+    </div>
+
+    <div class="savebar">
+      <span class="savebar-note" data-save-note aria-live="polite">{% if saved %}Saved. Update all and the downloads use these choices.{% elif choices.errors %}Not saved: see above.{% else %}Changes take effect when you save.{% endif %}</span>
+      <button type="reset" class="btn btn-quiet">Discard changes</button>
+      <button type="submit" class="btn btn-go">Save</button>
+    </div>
+  </form>
+</main>
+{% endblock %}

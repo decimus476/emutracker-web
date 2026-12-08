@@ -47,6 +47,25 @@ def all_marker(settings):
     return ondisk.ALL_WITH_EXTRAS if settings["collection"] == "hoard" else ondisk.ALL_FILES
 
 
+def apply_choices(settings):
+    """Emu Tracker's own settings for the choices that decide which files are wanted: CPU
+    types, and in a data hoard the extra files (source code, debug symbols, RetroArch
+    cores...). Set before picking files and before each download, always from webui.json."""
+    hoard = settings["collection"] == "hoard"
+    T.SETTINGS.update(cpu=list(settings["cpu"]), extras=list(T.EXTRA_TYPES) if hoard else [],
+                      retroarch_cores=hoard)
+
+
+def wanted_names(rel, settings, extras=False):
+    """The files of a release that "every build" means with the Follow page's choices:
+    its OSes, Linux formats and CPU types, by the command line's rules (T.choose_files: a
+    system with no build for your CPU types gets the builds it has). Extras only with
+    extras=True (data hoard)."""
+    apply_choices(dict(settings, collection="hoard" if extras else "normal"))
+    why, _, _ = T.choose_files(rel.assets, list(settings["oses"]), list(settings["formats"]))
+    return {a.name for a in rel.assets if not why.get(id(a))}
+
+
 def channels_for(entry, channels, settings):
     """The channels Download covers: the ones you follow, or (data hoard) stable + nightly /
     pre-release where the source has one."""
@@ -68,7 +87,7 @@ def _fill(step, backend, store, settings):
     if step.names is None:
         names = ondisk.outdated_names(step.entry, rel, records, step.nightly)
     else:
-        names = ondisk.all_file_names(rel, set(settings["oses"]), extras=step.names == ondisk.ALL_WITH_EXTRAS)
+        names = wanted_names(rel, settings, extras=step.names == ondisk.ALL_WITH_EXTRAS)
     todo = [a for a in rel.assets if a.name in names
             and ondisk.asset_state(step.entry, rel, a, records, backend.root, step.nightly)[0] != "have"]
     step.files, step.size = len(todo), sum(a.size or 0 for a in todo)

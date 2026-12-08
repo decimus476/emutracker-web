@@ -20,6 +20,7 @@ from pathlib import Path
 from emutracker import tracker as T
 
 from .entry import Entry
+from .settings import write_safely
 
 # The three lists, in tab order: kind -> (the tab's address, its title)
 KINDS = {"emulator": ("/", "Emulators"), "launcher": ("/launchers", "Launchers"),
@@ -28,8 +29,11 @@ CHANNELS = ("stable", "nightly", "both")
 COLLECTIONS = ("normal", "hoard_lite", "hoard")
 # What downloads use until the Follow and Settings pages (steps 4 and 6) save other choices
 # in webui.json: the desktop app's defaults.
-DOWNLOAD_DEFAULTS = {"oses": list(T.ALL_OSES), "cpu": list(T.CPU_TYPES), "keep_old": 3,
-                     "old_versions": "archive", "collection": "normal", "unpack": False}
+DOWNLOAD_DEFAULTS = {"oses": list(T.ALL_OSES), "formats": list(T.LINUX_FORMATS),
+                     "cpu": list(T.CPU_TYPES), "keep_old": 3, "old_versions": "archive",
+                     "collection": "normal", "unpack": False}
+# The Follow page's choices: saved together in webui.json
+FOLLOW_KEYS = ("follow", "oses", "formats", "cpu", "collection", "keep_old")
 ON_DISK_EVERY = 30          # seconds: how long "what's in the collection" is reused
 
 
@@ -76,12 +80,15 @@ class Backend:
 
     def download_settings(self) -> dict:
         """The choices downloads use: webui.json's, checked, else DOWNLOAD_DEFAULTS.
-        oses: the operating systems "every build" covers; cpu: CPU types; keep_old: old
+        oses: the operating systems "every build" covers; formats: Linux package types;
+        cpu: CPU types; keep_old: old
         versions kept in each _archive folder (0 = all); old_versions: archive / delete;
         collection: normal / hoard_lite / hoard; unpack: unpack archives after download."""
         data, s = self.webui(), dict(DOWNLOAD_DEFAULTS)
         if isinstance(data.get("oses"), list):
             s["oses"] = [o for o in T.ALL_OSES if o in data["oses"]]
+        if isinstance(data.get("formats"), list):
+            s["formats"] = [f for f in T.LINUX_FORMATS if f in data["formats"]]
         if isinstance(data.get("cpu"), list) and any(c in T.CPU_TYPES for c in data["cpu"]):
             s["cpu"] = [c for c in T.CPU_TYPES if c in data["cpu"]]
         if isinstance(data.get("keep_old"), int) and not isinstance(data["keep_old"], bool) \
@@ -95,7 +102,19 @@ class Backend:
             s["unpack"] = data["unpack"]
         return s
 
+    def save_webui(self, **changes):
+        """Set keys in webui.json, keeping the others (a temporary file swapped in)."""
+        with self.lock:
+            data = self.webui()
+            data.update(changes)
+            self.webui_file.parent.mkdir(parents=True, exist_ok=True)
+            write_safely(self.webui_file, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
     # -- what you follow --
+    def follow_saved(self):
+        """True once the Follow page has been saved (until then, what's on disk is followed)."""
+        return isinstance(self.webui().get("follow"), dict)
+
     def followed(self):
         """{entry id: "stable" / "nightly" / "both"}. From webui.json once you have chosen
         (the Follow page); until then, what's already in the collection."""

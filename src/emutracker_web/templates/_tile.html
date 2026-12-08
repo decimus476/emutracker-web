@@ -10,7 +10,7 @@
       <h3 class="tile-name">{{ e.name }}</h3>
       <span class="tile-sub" title="{{ e.subtitle }}">{{ e.subtitle }}</span>
       <span class="tile-badges">
-        <a class="badge badge-channel" href="/follow" title="Change this on the Follow page">{{ t.channel_badge }}</a>
+        <a class="badge badge-channel" href="/follow?kind={{ t.entry.kind }}#f-{{ t.entry.kind }}-{{ t.entry.key }}" title="Change this on the Follow page">{{ t.channel_badge }}</a>
         {% if t.custom %}<span class="badge badge-custom" title="One of your own entries">CUSTOM</span>{% endif %}
       </span>
     </div>

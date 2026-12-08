@@ -134,4 +134,52 @@
     var page = document.querySelector(".notes-page");
     if (page) setUpNotes(page);
   });
+
+  // ---- The Follow page ----
+  // The Emulators / Launchers / Tools tables are all in the one form: the tabs only show one,
+  // so ticks on another tab are kept until Save (without scripts, the tabs are links).
+  function setUpFollow(form) {
+    var note = form.querySelector("[data-save-note]");
+    var first = note.textContent;
+
+    function showKind(kind) {
+      form.querySelectorAll("[data-follow-tab]").forEach(function (t) {
+        if (t.getAttribute("data-follow-tab") === kind) t.setAttribute("aria-current", "true");
+        else t.removeAttribute("aria-current");
+      });
+      form.querySelectorAll("[data-follow-panel], [data-follow-count]").forEach(function (p) {
+        p.hidden = (p.getAttribute("data-follow-panel") || p.getAttribute("data-follow-count")) !== kind;
+      });
+      form.querySelector("[data-follow-kind]").value = kind;
+      history.replaceState(null, "", "/follow?kind=" + encodeURIComponent(kind));
+    }
+
+    function count() {
+      form.querySelectorAll("[data-follow-panel]").forEach(function (p) {
+        var kind = p.getAttribute("data-follow-panel");
+        var n = p.querySelectorAll('input[name="follow"]:checked').length;
+        var out = form.querySelector('[data-follow-count="' + kind + '"] [data-n]');
+        if (out) out.textContent = n;
+      });
+    }
+
+    form.addEventListener("click", function (e) {
+      var tab = e.target.closest("[data-follow-tab]");
+      if (!tab) return;
+      e.preventDefault();
+      showKind(tab.getAttribute("data-follow-tab"));
+    });
+    form.addEventListener("change", function () {
+      count();
+      note.textContent = "You have unsaved changes.";
+    });
+    form.addEventListener("reset", function () {
+      setTimeout(function () { count(); note.textContent = first; }, 0);
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var form = document.querySelector("[data-follow-form]");
+    if (form) setUpFollow(form);
+  });
 })();

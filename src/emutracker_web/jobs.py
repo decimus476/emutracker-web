@@ -25,7 +25,7 @@ from pathlib import Path
 
 from emutracker import tracker as T
 
-from . import ondisk
+from . import ondisk, plans
 
 FRESH_FOR_DOWNLOAD = 3600        # a cached release older than this is checked again first
 KEEP_FINISHED = 50               # finished jobs listed (the oldest go first)
@@ -197,8 +197,8 @@ class Downloads:
         """Before the first download: Emu Tracker's settings for this run, its log in the
         collection (emutracker.log, like the desktop app) and older folder layouts tidied."""
         s = self.backend.download_settings()
-        T.SETTINGS.update(cpu=s["cpu"], unpack=s["unpack"], extras=[], retroarch_cores=False,
-                          layout="by_os", hoard=s["collection"] != "normal",
+        plans.apply_choices(s)
+        T.SETTINGS.update(unpack=s["unpack"], layout="by_os", hoard=s["collection"] != "normal",
                           keep_archived=s["keep_old"], jobs=3)
         T.POLICY["mode"] = "delete" if s["old_versions"] == "delete" else "archive"
         if not self.log_ready:
@@ -245,7 +245,7 @@ class Downloads:
                         names = set()
                 settings = self.backend.download_settings()
                 if names in (ondisk.ALL_FILES, ondisk.ALL_WITH_EXTRAS):   # every build (worked out after the check)
-                    names = ondisk.all_file_names(rel, set(settings["oses"]), extras=names == ondisk.ALL_WITH_EXTRAS)
+                    names = plans.wanted_names(rel, settings, extras=names == ondisk.ALL_WITH_EXTRAS)
                 elif names is None:                    # "update": whatever replaces old files
                     names = ondisk.outdated_names(entry, rel, ondisk.channel_records(entry, root, nightly), nightly)
                 elif exact:
