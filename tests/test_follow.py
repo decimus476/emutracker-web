@@ -120,6 +120,19 @@ class FollowTest(unittest.TestCase):
         self.wait()
         self.assertEqual(self.fetched, [])
 
+    def test_follow_all_box(self):
+        page = self.client.get("/follow").text
+        for kind in ("emulator", "launcher", "tool"):
+            box = re.search(rf'<input type="checkbox" data-follow-all="{kind}"[^>]*>', page).group(0)
+            self.assertNotIn("name=", box)                  # only ticks the rows: never sent
+            self.assertIn(" hidden", box)                   # shown by app.js (it needs scripts)
+            self.assertNotIn("checked", box)
+        everything = [(e.id, "stable") for e in self.app.state.backend.entries("tool")]
+        self.client.post("/follow", data=self.form(everything), headers=ORIGIN)
+        page = self.client.get("/follow?kind=tool").text
+        self.assertRegex(page, r'data-follow-all="tool"[^>]* checked>')
+        self.assertNotRegex(page, r'data-follow-all="emulator"[^>]* checked>')
+
     def test_status_from_what_is_known(self):
         self.app.state.checker.store.put("emulator:dolphin", False, RELEASE, "")
         old = T.Release("v0.9", "k", [], date="2019-01-01")

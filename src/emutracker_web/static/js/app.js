@@ -99,6 +99,16 @@
     if (modal && modal.open && modal.contains(e.detail.elt)) warnUnsaved(modal);
   });
 
+  // A click outside the Notes window or a question (on the dimmed page) closes it. Not the
+  // Add your own window: a stray click there would lose what was typed.
+  document.addEventListener("click", function (e) {
+    var dialog = e.target;
+    if (!dialog || dialog.id !== "modal" || !dialog.open || dialog.querySelector(".own")) return;
+    var box = dialog.getBoundingClientRect();
+    var outside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    if (outside) dialog.close();
+  });
+
   // Close and Cancel in a window are links (for pages without scripts): here they close it
   document.addEventListener("click", function (e) {
     var link = e.target.closest("[data-close-dialog]");
@@ -190,8 +200,24 @@
         var n = p.querySelectorAll('input[name="follow"]:checked').length;
         var out = form.querySelector('[data-follow-count="' + kind + '"] [data-n]');
         if (out) out.textContent = n;
+        var all = p.querySelector("[data-follow-all]");
+        if (all) {
+          var total = p.querySelectorAll('input[name="follow"]').length;
+          all.checked = total > 0 && n === total;
+          all.indeterminate = n > 0 && n < total;
+        }
       });
     }
+
+    // the tick box in each table's header: follow all of that tab, or none
+    form.querySelectorAll("[data-follow-all]").forEach(function (all) {
+      all.hidden = false;
+      all.addEventListener("change", function () {
+        var panel = all.closest("[data-follow-panel]");
+        panel.querySelectorAll('input[name="follow"]').forEach(function (box) { box.checked = all.checked; });
+      });
+    });
+    count();
 
     form.addEventListener("click", function (e) {
       var tab = e.target.closest("[data-follow-tab]");

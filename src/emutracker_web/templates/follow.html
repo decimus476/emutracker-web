@@ -42,7 +42,10 @@
           <table>
             <thead>
               <tr>
-                <th scope="col" class="col-tick"><span class="visually-hidden">Follow</span></th>
+                <th scope="col" class="col-tick">
+                  <input type="checkbox" data-follow-all="{{ t.kind }}" aria-label="Follow every one of the {{ t.title|lower }}" title="Follow all / none" hidden{% if t.rows and t.followed == t.rows|length %} checked{% endif %}>
+                  <span class="visually-hidden">Follow</span>
+                </th>
                 <th scope="col">Project</th>
                 <th scope="col">{{ "Systems" if t.kind == "emulator" else "About" }}</th>
                 <th scope="col">Status</th>

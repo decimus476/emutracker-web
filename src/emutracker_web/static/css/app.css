@@ -336,7 +336,8 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
   border-radius: 12px; background: var(--panel); color: var(--ink);
 }
 .modal::backdrop { background: var(--scrim); }
-.notes { display: flex; flex-direction: column; max-height: 86vh; }
+/* the window's contents fit inside it (86vh less its 1px border), so only they scroll */
+.notes { display: flex; flex-direction: column; max-height: calc(86vh - 2px); }
 .notes-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 22px 0; }
 .notes-title { margin: 0; flex: 1; font-size: 20px; color: var(--accent); }
 .notes-head form, .notes-foot { margin: 0; }
@@ -362,7 +363,7 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
 .markdown pre { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; }
 .markdown code { background: var(--field); border-radius: 4px; padding: 0 3px; }
 .markdown pre code { padding: 0; background: transparent; }
-.markdown table { border-collapse: collapse; }
+.markdown table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 4px 8px; }
 .markdown blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--edge); color: var(--muted); }
 
@@ -487,7 +488,7 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
 .col-own { text-align: right; white-space: nowrap; }
 tr.just-added td { background: var(--panel); box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
 .modal:has(.own) { width: min(640px, 96vw); }
-.own { display: flex; flex-direction: column; max-height: 90vh; margin: 0; }
+.own { display: flex; flex-direction: column; max-height: calc(86vh - 2px); margin: 0; }
 .own .close { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .own-body { overflow: auto; padding: 8px 22px 16px; display: flex; flex-direction: column; gap: 8px; }
 .own-label { font-weight: 600; font-size: 14px; margin-top: 6px; }
