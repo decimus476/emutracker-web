@@ -161,6 +161,10 @@ Downloads.
 
 Your own icons (upload), themes beyond light / dark, Verify, notifications
 (Apprise / ntfy), a base-path setting, a network-aware lock if the SMB test needs one.
+More than one user (asked for 2026-12-08): the container's user stays the owner; the owner adds
+others in Settings > Account, kept in `/config/web/` with only a hash of each password (no change
+to the container settings). To decide first: what other users may do (everything, or look and
+download but not change Follow, Settings or the token); per-user lock-out and Change password.
 
 ## Work, in order
 
@@ -192,7 +196,15 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
         project and its latest files, or direct download links with a system each); a project
         already on the list is pointed out; Remove asks first and leaves the files. Entries
         added or removed by the desktop app or the command line show up on the next page load.
-  - [ ] **6. Settings** and the built-in schedule (trim, token, network path, theme, account).
+  - [x] **6. Settings** and the built-in schedule (trim, token, network path, theme, account).
+        As in the mock-up. The schedule is off until switched on (04:00 then); a run does what
+        Update all does, at the set time in the container's `TZ` (UTC without it; `tzdata` is
+        installed, so any zone works), once a day; a run missed by up to an hour (the server
+        restarting) still starts, and switching it on after today's time waits for tomorrow.
+        Trim now asks first, with what it would delete. The token goes in Emu Tracker's own
+        token file (the command line uses it too), is checked with GitHub and never shown again;
+        a token set in the container (`EMUTRACKER_GITHUB_TOKEN`) is only reported. The theme
+        here is everyone's default; the top bar's button changes it for one browser.
   - [ ] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
         layout, a dark-mode pass over every screen.
         - Follow page (agreed 2026-12-08, after trying step 4 on a phone): the systems column

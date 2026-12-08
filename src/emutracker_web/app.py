@@ -9,6 +9,7 @@ Every request passes three checks, in this order:
 """
 
 import asyncio
+import datetime as dt
 import json
 import logging
 import re
@@ -26,7 +27,8 @@ from fastapi.templating import Jinja2Templates
 from emutracker import tracker as T
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from . import __version__, dashboard, follow, notes, own, plans
+from . import __version__, dashboard, follow, notes, own, plans, prefs
+from .schedule import Schedule, zone
 from .activity import ActivityLog, Tee
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
 from .backend import KINDS, Backend, channels_of
@@ -53,11 +55,8 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 
-# The tabs in the top bar: the three dashboards, then the pages not built yet, which show a
-# note saying which build step brings them.
-PLACEHOLDERS = [("/settings", "Settings", 6)]
-TABS = ([(href, title) for href, title in KINDS.values()] + [("/follow", "Follow")]
-        + [(h, t) for h, t, _ in PLACEHOLDERS])
+# The tabs in the top bar: the three dashboards, Follow and Settings.
+TABS = [(href, title) for href, title in KINDS.values()] + [("/follow", "Follow"), ("/settings", "Settings")]
 
 log = logging.getLogger("emutracker_web")
 
@@ -104,12 +103,15 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     icons = Icons(settings.web_dir / "icons", clock)
     downloads = Downloads(backend, checker, activity)
     own_checks = own.Checks(clock)
+    sched = Schedule(backend, checker, downloads, activity, clock)
+    token = prefs.Token(clock)
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.lockout = lockout
     app.state.backend, app.state.checker, app.state.icons = backend, checker, icons
     app.state.activity, app.state.downloads = activity, downloads
     app.state.own_checks = own_checks
+    app.state.schedule, app.state.token = sched, token
     app.state.live_seconds = LIVE_SECONDS
     templates.env.globals["human"] = plans.human
     if background:
@@ -118,6 +120,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         activity.add(f"Emu Tracker web {__version__} started")
         threading.Thread(target=_start_up, args=(backend, checker), name="start-up",
                          daemon=True).start()
+        sched.start_loop()
 
     def current_user(request: Request) -> str | None:
         if not settings.auth:
@@ -125,8 +128,9 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         return sessions.user_for(request.cookies.get(COOKIE))
 
     def theme_of(request: Request) -> str:
-        theme = request.cookies.get(THEME_COOKIE, "auto")
-        return theme if theme in THEMES else "auto"
+        """This browser's choice (the moon / sun button), else Settings > Appearance."""
+        theme = request.cookies.get(THEME_COOKIE)
+        return theme if theme in THEMES else prefs.theme_of(backend.webui())
 
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         context.setdefault("user", current_user(request))
@@ -205,18 +209,6 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax",
                                secure=is_https(request))
         return response
-
-    def placeholder(request: Request, title: str, step: int):
-        return page(request, "home.html", title=title, step=step, active=request.url.path)
-
-    def tab_route(title: str, step: int):
-        def route(request: Request):
-            return placeholder(request, title, step)
-        return route
-
-    for href, title, step in PLACEHOLDERS:
-        app.add_api_route(href, tab_route(title, step), methods=["GET"],
-                          name=f"tab_{title.lower()}")
 
     # -- the Follow page --
     def follow_page(request, choices, kind="emulator", saved=False, status=200, news="", added=""):
@@ -367,6 +359,128 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             return Response(status_code=204, headers={"HX-Redirect": url})
         return RedirectResponse(url, status_code=303)
 
+    # -- Settings --
+    def settings_page(request, choices=None, status=200, saved="", token_error=""):
+        choices = choices or prefs.current(backend)
+        state = sched.state()
+        if prefs.Token.saved() and token.result is None and not token.checking:
+            token.check()                     # once after start-up: is it still working?
+        nxt = sched.next_run() if not choices.errors else None
+        if backend.collection_usage is None:
+            backend.measure()
+        _tz, tz_name, tz_set = zone()
+        return page(request, "settings.html", status=status, title="Settings", active="/settings",
+                    choices=choices, saved=saved, token_error=token_error, themes=prefs.THEMES,
+                    next_run=_when(nxt, clock) if nxt else "", running=sched.running,
+                    last_run=_when(state.get("last_run"), clock), last_result=state.get("last_result", ""),
+                    last_trim=_when(state.get("last_trim"), clock), last_trim_text=state.get("last_trim_text", ""),
+                    tz_name=tz_name, tz_set=tz_set, usage=backend.collection_usage,
+                    keep_old=backend.download_settings()["keep_old"],
+                    token_env=prefs.Token.from_env(), token_saved=prefs.Token.saved(),
+                    token_result=token.result, token_checking=token.checking,
+                    token_url=T.token_create_url(), token_env_name=T.TOKEN_ENV,
+                    data_dir=str(settings.data_dir), config_dir=str(settings.config_dir),
+                    about=prefs.about(backend))
+
+    @app.get("/settings")
+    def show_settings(request: Request, saved: str = ""):
+        return settings_page(request, saved=saved[:20])
+
+    @app.post("/settings")
+    async def save_settings(request: Request):
+        form = await request.form()
+        choices = prefs.from_form(form)
+        if choices.errors:
+            return settings_page(request, choices, status=400)
+        before = prefs.current(backend).schedule
+        prefs.save(backend, choices)
+        if choices.schedule != before:
+            sched.armed()
+            activity.add("Schedule: " + (f"every day at {choices.schedule['time']}"
+                                         + (", then trim old versions" if choices.schedule["trim"] else "")
+                                         if choices.schedule["on"] else "off"))
+        response = RedirectResponse("/settings?saved=settings", status_code=303)
+        # the theme chosen here shows at once: this browser's own choice (the top bar's
+        # moon / sun button) is forgotten
+        response.delete_cookie(THEME_COOKIE, path="/")
+        return response
+
+    @app.post("/settings/token")
+    def save_token(request: Request, token_text: str = Form("", alias="token")):
+        if prefs.Token.from_env():
+            return PlainTextResponse(f"The token is set in the container's settings ({T.TOKEN_ENV}).",
+                                     status_code=409)
+        try:
+            token.save(token_text[:300])
+        except ValueError as e:
+            return settings_page(request, status=400, token_error=str(e))
+        except OSError as e:
+            return settings_page(request, status=500, token_error=f"Couldn't save the token: {e}")
+        activity.add("GitHub token saved")
+        return RedirectResponse("/settings?saved=token#token", status_code=303)
+
+    @app.post("/settings/token/remove")
+    def remove_token(request: Request):
+        if prefs.Token.from_env():
+            return PlainTextResponse(f"The token is set in the container's settings ({T.TOKEN_ENV}).",
+                                     status_code=409)
+        token.remove()
+        activity.add("GitHub token removed")
+        return RedirectResponse("/settings?saved=token-removed#token", status_code=303)
+
+    @app.get("/ask/trim")
+    def ask_trim(request: Request):
+        keep = backend.download_settings()["keep_old"]
+        if sched.running or downloads.any_active():
+            return ask(request, "Trim old versions later", [], [
+                "Downloads are going on, and they move old versions into _archive. Trim when "
+                "they've finished."], [], no="Close", back="/settings")
+        if not keep:
+            return ask(request, "Nothing to trim", [], [
+                "Every old version is kept: Keep old versions on the Follow page is 0 (keep all). "
+                "Set how many to keep there first."], [], no="Close", back="/settings")
+        versions, size = sched.trim_preview()
+        if not versions:
+            return ask(request, "Nothing to trim", [], [
+                f"No project has more than {keep} old version{'' if keep == 1 else 's'} in _archive."],
+                [], no="Close", back="/settings")
+        return ask(request, "Trim old versions now?", [], [
+            f"This keeps the {keep} newest old version{'' if keep == 1 else 's'} of each project and "
+            f"deletes the rest from _archive: {versions} version{'' if versions == 1 else 's'}, "
+            f"{plans.human(size)}. Current versions aren't touched."],
+            [{"url": "/trim", "label": f"Delete {versions} old version{'' if versions == 1 else 's'}",
+              "style": "warn", "fields": {}, "include": "", "target": "this", "swap": "none"}],
+            back="/settings")
+
+    @app.post("/trim")
+    def trim(request: Request):
+        if downloads.any_active() or not sched.trim_now():
+            return PlainTextResponse("Downloads or a trim are going on: try again when they've "
+                                     "finished.", status_code=409)
+        url = "/settings?saved=trim"
+        if request.headers.get("hx-request"):
+            return Response(status_code=204, headers={"HX-Redirect": url})
+        return RedirectResponse(url, status_code=303)
+
+    @app.get("/ask/signout-all")
+    def ask_signout_all(request: Request):
+        return ask(request, "Sign out on all devices?", [], [
+            "Every browser signed in to Emu Tracker, this one too, has to sign in again."],
+            [{"url": "/signout-all", "label": "Sign out everywhere", "style": "warn", "fields": {},
+              "include": "", "target": "this", "swap": "none"}], back="/settings")
+
+    @app.post("/signout-all")
+    def signout_all(request: Request):
+        n = sessions.end_all()
+        activity.add(f"Signed out on all devices ({n} session{'' if n == 1 else 's'})")
+        url = "/signin"
+        if request.headers.get("hx-request"):
+            response = Response(status_code=204, headers={"HX-Redirect": url})
+        else:
+            response = RedirectResponse(url, status_code=303)
+        response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=is_https(request))
+        return response
+
     # -- the dashboards: Emulators, Launchers, Tools --
     def board_context(kind, query, filt):
         query = (query or "")[:100]
@@ -466,7 +580,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         if not steps:
             return ask(request, "Everything is up to date", [], [
                 "Nothing you follow has a newer release than the files you have. Check now "
-                "looks for new releases."], [], no="Close", back=back, active="/follow")
+                "looks for new releases."], [], no="Close", back=back)
         n = len({s.entry.id for s in steps})
         hoard = plans.hoarding(settings_)
         text = [size_text(steps, settings_)]
@@ -656,6 +770,18 @@ def _start_up(backend, checker):
         log.warning("Couldn't check the online emulator list: %s", e)
     checker.check_stale(backend.followed_entries())
     backend.measure()
+
+
+def _when(stamp, clock=time.time) -> str:
+    """A time to show: "today at 04:00", "tomorrow at 04:00", "yesterday at…" or a date, in the
+    container's time zone. "" for none."""
+    if not stamp:
+        return ""
+    tz = zone()[0]
+    when = dt.datetime.fromtimestamp(float(stamp), tz)
+    days = (when.date() - dt.datetime.fromtimestamp(clock(), tz).date()).days
+    day = {0: "today", 1: "tomorrow", -1: "yesterday"}.get(days, when.strftime("%-d %b %Y"))
+    return f"{day} at {when:%H:%M}"
 
 
 def _short_url(url: str) -> str:

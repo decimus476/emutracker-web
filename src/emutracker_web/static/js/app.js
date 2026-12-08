@@ -239,4 +239,20 @@
     var form = document.querySelector("[data-follow-form]");
     if (form) setUpFollow(form);
   });
+
+  // ---- Settings ----
+  // Its fields are spread over the cards (form="settings-form"), so changes are noticed on
+  // the page, not on the form element.
+  document.addEventListener("DOMContentLoaded", function () {
+    var form = document.querySelector("[data-settings-form]");
+    var note = document.querySelector("[data-save-note]");
+    if (!form || !note) return;
+    var first = note.textContent;
+    document.addEventListener("change", function (e) {
+      if (e.target.form === form) note.textContent = "You have unsaved changes.";
+    });
+    form.addEventListener("reset", function () {
+      setTimeout(function () { note.textContent = first; }, 0);
+    });
+  });
 })();

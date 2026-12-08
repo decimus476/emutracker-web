@@ -13,6 +13,7 @@ UI's own files go in /config/web; Emu Tracker's cache and token in /config/emutr
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -53,6 +54,7 @@ class Backend:
         self.reload_custom()
         self._on_disk = (0.0, {})            # (when, {entry id: channel})
         self.usage = None                    # (current bytes, archived bytes, when) or None
+        self.collection_usage = None         # the whole collection: (current, archived, free, when)
         self.measuring = False
 
     @property
@@ -224,6 +226,16 @@ class Backend:
                     c, a = T.folder_usage(folder)
                     current, archived = current + c, archived + a
             self.usage = (current, archived, self.clock())
+            # the whole collection, your own entries and ones you don't follow included
+            current = archived = 0
+            for base in T.all_folders(self.root, outermost=True):
+                c, a = T.folder_usage(base)
+                current, archived = current + c, archived + a
+            try:
+                free = shutil.disk_usage(self.settings.data_dir).free
+            except OSError:
+                free = None
+            self.collection_usage = (current, archived, free, self.clock())
         finally:
             self.measuring = False
 
