@@ -1,0 +1,115 @@
+# Tests and the image, on GitHub's machines.
+#   push to main / pull request  -> tests, then the image is built and tried (not published)
+#   push a tag like v0.1.0       -> also publishes ghcr.io/decimus476/emutracker-web (x86-64, ARM64)
+#                                   (the tag must match __version__ in src/emutracker_web/__init__.py)
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Emu Tracker version the image is built on
+        id: core
+        run: echo "version=$(sed -n 's|^FROM ghcr.io/decimus476/emutracker:\([0-9.]*\).*|\1|p' docker/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - name: Emu Tracker's source at that version
+        uses: actions/checkout@v7
+        with:
+          repository: decimus476/emutracker
+          ref: v${{ steps.core.outputs.version }}
+          path: core
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"     # the image's Python
+      - name: Packages
+        run: pip install -q -r requirements.txt -r requirements-dev.txt
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+        env:
+          EMUTRACKER_CORE_SRC: core/src
+
+  docker:
+    name: Docker image
+    needs: tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write                # publishing to ghcr.io (tags only)
+    env:
+      IMAGE: ghcr.io/decimus476/emutracker-web
+      DOCKER_BUILD_RECORD_UPLOAD: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build (x86-64) for the smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: emutracker-web:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test the image
+        run: |
+          # without a password it must refuse to start (exit 2)
+          if docker run --rm emutracker-web:test; then exit 1; else [ $? -eq 2 ]; fi
+          docker run -d --name web -p 8476:8476 -e EMUTRACKER_WEB_PASSWORD=ci emutracker-web:test
+          for _ in $(seq 30); do curl -fsS http://localhost:8476/healthz && break; sleep 1; done
+          echo
+          curl -fsS http://localhost:8476/healthz
+          echo
+          # signed out: the page sends you to the sign-in page
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8476/)" = 303 ]
+          curl -fsS http://localhost:8476/signin | grep -q "Remember me"
+          # it runs as PUID 1000, not root
+          [ "$(docker exec web sh -c 'stat -c %u /proc/1')" = 1000 ]
+          docker rm -f web
+
+      - name: Version for the image tag (v0.1.0 -> 0.1.0)
+        id: ver
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "__version__ = \"$version\"" src/emutracker_web/__init__.py \
+            || { echo "The tag doesn't match __version__"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub's container registry
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish (x86-64 and ARM64)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.ver.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha

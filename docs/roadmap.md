@@ -1,0 +1,166 @@
+# Emu Tracker web roadmap
+
+The plan agreed on 8 December 2026. Tick items off as they land, and keep this file up to date when
+a decision changes. Every session working on emutracker-web should read it (CLAUDE.md links here).
+
+## What it is
+
+A web version of the Emu Tracker desktop app, for a Docker / Podman container on a home server or
+NAS (Unraid first). It runs in the browser: no VNC, no remote desktop. It downloads emulators,
+launchers and tools from their official release pages, keeps them up to date and archives old
+versions, like the app.
+
+- **Its own project:** this repository, its own version numbers (from 0.1.0), issues and releases.
+  Licence GPL-3.0-or-later, like Emu Tracker.
+- **Built on Emu Tracker's image:** `FROM ghcr.io/decimus476/emutracker:<version>`, pinned. The
+  backend (fetchers, `process`, `download_part`, checksums, unpacking, archiving, the emulator
+  list) comes from that image and is used as it is. Dependabot opens a pull request when a new
+  Emu Tracker image is released; CI tests it before it's merged.
+- **Image:** `ghcr.io/decimus476/emutracker-web`, x86-64 and ARM64. The command line stays inside
+  it (`docker exec ... python3 /app/emutracker.py ...`).
+- **Copied, not shared:** a few parts of the desktop app (the download queue rules
+  `Worker._job` / `_remap`, the helpers in `app/ondisk.py` and `app/entry.py`, the icon lookup
+  `_icon_urls`) were copied here and adapted, so the desktop app didn't have to change. Emu
+  Tracker's CLAUDE.md lists them; when they change there, change them here.
+- **Scope:** the same as Emu Tracker - an archival tool only. No BIOS, firmware, ROM handling or
+  emulator setup.
+
+## Who it's for
+
+One owner on their home network. Several browser tabs at once are fine; there are no separate
+accounts. Reaching it from outside the home is left to the owner's VPN or reverse proxy.
+
+## Decisions
+
+- **Server:** Python 3.12 (the image's), FastAPI + Uvicorn, Jinja2 templates.
+- **Page:** plain HTML and CSS with **htmx** (bundled in `static/js`, pinned; no CDN, no build
+  step, no Node). Live progress with Server-Sent Events. Nothing is loaded from other websites:
+  fonts, logo and scripts are all served by the container, so it works without internet access
+  in the browser and no third party sees it being used.
+- **Fonts:** Russo One (copied from Emu Tracker, OFL) for the title and headings; the system's own
+  font for everything else.
+- **Port:** 8476 by default (`EMUTRACKER_WEB_PORT`). Plain HTTP inside the container; HTTPS
+  through a reverse proxy (SWAG, Nginx Proxy Manager, Caddy) at its own address (a port or a
+  subdomain). Running under a sub-path (`https://server/emutracker/`) is not supported for now;
+  a base-path setting can be added if someone needs it.
+- **Sign-in:** username and password from the container settings (`EMUTRACKER_WEB_USER`, default
+  `admin`, and `EMUTRACKER_WEB_PASSWORD`). On by default: the container refuses to start without a
+  password unless `EMUTRACKER_WEB_AUTH=off`. "Remember me" keeps you signed in for 30 days;
+  sessions are kept on the server (so "Sign out on all devices" works). Cookies are HttpOnly,
+  SameSite=Lax, and Secure when the page is reached over HTTPS.
+- **Wrong passwords:** after 5 wrong tries from one address, that address waits 1 minute; if it
+  keeps failing, 15 minutes. Each lock-out is written to the activity log. Behind a reverse proxy
+  every visitor arrives from the proxy's address, so `EMUTRACKER_WEB_TRUSTED_PROXIES` names the
+  proxy (an address or a range): only from there is the real visitor's address (X-Forwarded-For)
+  believed, and each visitor is counted on their own. Without it, a guesser through the proxy
+  would lock the owner out too.
+- **Settings:** everything the web UI chooses is in its own file, `/config/web/webui.json`: what
+  you follow, OSes, Linux formats, CPU types, old versions to keep, collection mode, per-entry
+  channels, schedule, theme, network path. Not `selection.json` (the command line's) or `gui.json`
+  (the desktop app's).
+- **Folders:** `/data` is the collection (`emulators/`, `launchers/`, `tools/`), `/config` holds
+  settings, the GitHub token file and the cache. Files are written as `PUID` / `PGID`, like Emu
+  Tracker's image.
+- **Schedule:** built in (no cron). Daily at a set time in the container's `TZ`; a run does what
+  Update all does. Trim after each run is off by default.
+- **Works on its own, or with the desktop app:** the web UI doesn't rely on anything the desktop
+  app saved; everything is set up in the browser, your own entries included. Both can be used,
+  even on the same collection: they read and write the same files, and the collection lock is
+  meant to stop them writing at the same time. But the lock hasn't been tested over a network
+  share (SMB) yet (Emu Tracker's roadmap) and may not work there, so when both use the same
+  storage location the docs recommend using one at a time. Inside the container the lock also
+  keeps scheduled runs and the command line apart.
+- **Tests:** standard `unittest` with FastAPI's test client, offline, a few seconds. Downloads are
+  faked as in Emu Tracker's GUI tests.
+
+## Design
+
+Approved mock-ups (the maintainer's design canvas, private):
+https://claude.ai/artifact/SavsccSPSkqQo97qbCYKoZ - Dashboard, Follow, Settings, Sign in, phone
+Downloads.
+
+- **Look:** Emu Tracker's Super Nintendo colours, with **#009AC7** as the accent (selected tab,
+  headings in Settings, the tagline, "Signed in as", ticked boxes). Light and dark on every screen:
+  a moon / sun button in the top bar, and Settings > Appearance: Light / Dark / Match my device.
+- **Top bar:** the logo, **EMU TRACKER** (Russo One, italic) with SUPER EMULATOR DOWNLOAD SYSTEM
+  under it, the tabs Emulators / Launchers / Tools / Follow / Settings, the theme button,
+  "Signed in as ..." and Sign out.
+- **Dashboard:**
+  - A status strip: last run, next run, disk use, **Update all** (always asks first, listing what
+    will update and the total size) and **Check now**.
+  - Search and filters: All / Updates / Quiet or archived / Failed.
+  - Tiles that fill the screen (at least 300 px each; three across at about 1360 px, more on wide
+    screens; the page grows to 2000 px):
+    - The icon (Emu Tracker's lookup; the letter tile when there's none), name, systems or
+      description.
+    - A channel badge under the name, always shown (STABLE / NIGHTLY / STABLE + NIGHTLY;
+      PRE-RELEASE for launchers and tools). It links to the Follow page.
+    - The status tag top right (Up to date / Downloading / Failed / QUIET), none when an update
+      is waiting.
+    - "On disk" and "Latest" versions.
+    - A bottom row of three equal buttons: **Notes**, **Files**, then Update (yellow) /
+      Pause / Retry, greyed out when up to date. Every tile in a row is the same height, and the
+      versions line and the buttons always sit at the bottom of the tile, whatever the length of
+      the name or description above them.
+  - **Downloads / Activity log** in a column on the right that stays in view. On a phone it is
+    its own screen, with a bottom tab bar.
+  - **Notes** opens a window like the app's: name, version and release date, "Project:" with a
+    link to the project page, the release notes (Stable / Nightly tabs when following both).
+  - **Files** opens a side panel: the folder's network path with **Copy path** (a browser can't
+    open a file manager; the path is set in Settings), and each current and archived file with
+    Download (to this computer).
+  - **Cancel** on a download asks first, with Keep downloading / Pause instead / Cancel download.
+  - **Problem banners:** the collection folder is missing; the desktop app is working on the
+    collection (the lock); GitHub's hourly limit (with a link to add a token).
+  - **First start:** a welcome panel pointing to the Follow page.
+- **Your own entries** (like the app's **+ Custom**): on the Follow page, **+ Add your own** on
+  the Emulators / Launchers / Tools tabs opens a window: name, systems (emulators) or a one-line
+  description (launchers, tools), then where its releases come from:
+  - a project's **link**, recognised from what's pasted: **GitHub** (`owner/repo` or its link),
+    **GitLab** (gitlab.com or a self-hosted GitLab), **Codeberg / Forgejo / Gitea** (any host),
+    or **SourceForge** (a project page). The latest release's files are sorted by OS like the
+    built-in entries; a link that isn't recognised is checked by asking the host what it runs.
+  - or **direct download links** (each with its OS, or Auto-detect, plus an optional version
+    label), for projects without a release page Emu Tracker can read.
+
+  The window checks the source before saving it (the latest release and its files are shown), so
+  a typo is caught at once. They're saved where
+  the app and the command line keep them (`custom_emulators.json`... in the collection, through
+  Emu Tracker's `add_custom_emulator` / `save_custom`), marked CUSTOM, and work like any other
+  entry. **Remove** (Follow page, asks first) takes one off the list; its files stay on disk.
+  No editing, as in the app: remove and add again. Mock-up to be approved before building it.
+- **Follow page:** the projects table (follow tick, systems, status, channel per entry) for
+  Emulators / Launchers / Tools, plus systems to download for, Linux formats, CPU types, the
+  collection mode (normal / hoard lite / hoard) and old versions to keep. Channels are chosen only
+  here.
+- **Settings:** Schedule, Disk space (Trim now, asks first), GitHub token (write-only, never shown
+  again), Folders (read-only, plus the network path), Appearance, Account (set in the container;
+  Sign out on all devices), About (versions, licence).
+- **Sign in:** logo, title, username, password, Remember me for 30 days.
+
+## Later (not in 0.1.0)
+
+Your own icons (upload), themes beyond light / dark, Verify, notifications
+(Apprise / ntfy), a base-path setting, a network-aware lock if the SMB test needs one.
+
+## Work, in order
+
+- [ ] **0.1.0** - the first version, in steps on `main`, each tested and committed on its own.
+  - [ ] **1. Skeleton:** FastAPI app, sign-in (sessions, remember me, lock-out, origin check),
+        top bar with light / dark, Dockerfile on `emutracker:1.7.1`, entrypoint (PUID / PGID,
+        password required), CI (tests + image for x86-64 and ARM64), Dependabot.
+  - [ ] **2. Dashboard (read-only):** the real list, release checks, status, versions on disk,
+        icons, search and filters, Notes.
+  - [ ] **3. Downloads:** the copied queue, live progress (SSE), pause / resume / cancel, Update
+        all (asks first), Retry, the activity log.
+  - [ ] **4. Follow page** and `webui.json`.
+  - [ ] **5. Your own entries:** the mock-up approved first, then Add (GitHub, GitLab,
+        Codeberg / Forgejo / Gitea, SourceForge or direct links) and Remove. Needs an Emu Tracker
+        release whose custom entries accept GitLab, Forgejo and SourceForge (its roadmap, 1.8.0);
+        the Dockerfile moves to that version first.
+  - [ ] **6. Settings** and the built-in schedule (trim, token, network path, theme, account).
+  - [ ] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
+        layout, a dark-mode pass over every screen.
+  - [ ] **8. Release:** README (including the reverse-proxy setting, with an example for each
+        common proxy), `compose.yaml`, Unraid template, the image made public on
+        ghcr.io (Package settings > Change visibility), release 0.1.0.

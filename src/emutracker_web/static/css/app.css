@@ -1,0 +1,194 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   Emu Tracker web: every colour is a variable here, light first, then dark (chosen with the
+   moon / sun button, or the device's setting when the choice is "auto"). */
+
+@font-face {
+  font-family: "Russo One";
+  src: url("../fonts/RussoOne-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+:root {
+  --bg: #d4d4db;
+  --panel: #e4e4ea;
+  --ink: #2c2c35;
+  --muted: #5d5d6a;
+  --edge: #8a8a96;
+  --line: #c3c3cc;
+  --shell: #b8b8c2;
+  --bar: #3d3d47;
+  --bar-ink: #ececf2;
+  --bar-muted: #c9c8d6;
+  --bar-edge: #5d5d6a;
+  --accent: #009ac7;
+  --on-accent: #ffffff;
+  --yellow: #f2c230;
+  --on-yellow: #2c2c35;
+  --error: #b3261e;
+  --error-bg: #f6dcda;
+  --focus: #009ac7;
+}
+
+:root.theme-dark {
+  --bg: #1c1b22;
+  --panel: #26252e;
+  --ink: #ececf2;
+  --muted: #a9a8b8;
+  --edge: #4c4a5a;
+  --line: #383744;
+  --shell: #33323d;
+  --bar: #121117;
+  --bar-edge: #4c4a5a;
+  --error: #ffb4ab;
+  --error-bg: #4a1f1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.theme-auto {
+    --bg: #1c1b22;
+    --panel: #26252e;
+    --ink: #ececf2;
+    --muted: #a9a8b8;
+    --edge: #4c4a5a;
+    --line: #383744;
+    --shell: #33323d;
+    --bar: #121117;
+    --bar-edge: #4c4a5a;
+    --error: #ffb4ab;
+    --error-bg: #4a1f1c;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  min-height: 100vh;
+}
+
+h1, h2, h3 { font-family: "Russo One", system-ui, sans-serif; font-weight: 400; }
+h1 { font-size: 26px; margin: 0 0 16px; }
+a { color: var(--accent); }
+code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 0.92em; }
+.muted { color: var(--muted); }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---- Top bar ---- */
+.topbar {
+  background: var(--bar);
+  color: var(--bar-ink);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 24px;
+  flex-wrap: wrap;
+}
+
+.brand { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.brand-logo { border-radius: 8px; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-name { font-family: "Russo One", sans-serif; font-style: italic; font-size: 24px; letter-spacing: 0.5px; }
+.brand-tag { font-size: 10px; font-weight: 700; letter-spacing: 1.6px; color: var(--accent); }
+
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tab {
+  color: var(--bar-muted);
+  text-decoration: none;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+.tab:hover { color: var(--bar-ink); background: rgba(255, 255, 255, 0.06); }
+.tab[aria-current="page"] { color: var(--on-accent); background: var(--accent); }
+
+.topbar-end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.topbar-end form { margin: 0; }
+.signed-in { font-size: 13px; color: var(--accent); }
+.signed-in strong { color: var(--bar-ink); }
+
+.icon-btn {
+  width: 40px; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--bar-edge);
+  background: transparent;
+  color: var(--bar-ink);
+  cursor: pointer;
+  padding: 0;
+}
+
+/* Which icon the theme button shows: a moon in light mode, a sun in dark mode. */
+.when-dark { display: none; }
+:root.theme-dark .when-dark { display: inline; }
+:root.theme-dark .when-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root.theme-auto .when-dark { display: inline; }
+  :root.theme-auto .when-light { display: none; }
+}
+
+/* ---- Buttons and panels ---- */
+.btn {
+  font: inherit;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-quiet { background: transparent; color: var(--bar-ink); border-color: var(--bar-edge); }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+
+.page { max-width: 2000px; margin: 0 auto; padding: 24px; }
+
+/* ---- Sign in ---- */
+.signin {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  position: relative;
+}
+.signin-theme { position: absolute; top: 16px; right: 16px; }
+.signin-theme .icon-btn { color: var(--ink); border-color: var(--edge); }
+.signin-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 8px; }
+.signin-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 12px; text-align: center; }
+.signin-brand img { border-radius: 12px; margin-bottom: 6px; }
+.signin-card label { font-weight: 600; font-size: 14px; }
+.signin-card input[type="text"], .signin-card input[type="password"] {
+  font: inherit;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.signin-card .check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 4px 0 10px; }
+.signin-card .btn { min-height: 44px; }
+input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; }
+.error { background: var(--error-bg); color: var(--error); border-radius: 8px; padding: 10px 12px; margin: 0 0 6px; font-weight: 600; }
+
+@media (max-width: 700px) {
+  .topbar { padding: 10px 14px; gap: 12px; }
+  .brand-tag { display: none; }
+  .signed-in { display: none; }
+  .page { padding: 14px; }
+}

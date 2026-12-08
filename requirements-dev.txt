@@ -1,0 +1,2 @@
+# Only for the tests (the test client of FastAPI / Starlette).
+httpx2==2.18.1

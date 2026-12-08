@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Emu Tracker{% endblock %}
+{% block body %}
+<main class="signin">
+  <div class="signin-theme">{% include "_themebutton.html" %}</div>
+  <form class="signin-card panel" method="post" action="/signin">
+    <div class="signin-brand">
+      <img src="/static/img/logo.png" alt="" width="72" height="72">
+      <span class="brand-name">EMU TRACKER</span>
+      <span class="brand-tag">SUPER EMULATOR DOWNLOAD SYSTEM</span>
+    </div>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none"
+           spellcheck="false" value="{{ username }}" required{% if not username %} autofocus{% endif %}>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required{% if username %} autofocus{% endif %}>
+    <label class="check"><input type="checkbox" name="remember" value="on"> Remember me for 30 days</label>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+  </form>
+</main>
+{% endblock %}

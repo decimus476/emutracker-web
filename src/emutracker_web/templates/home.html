@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Emu Tracker{% endblock %}
+{% block body %}
+<header class="topbar">
+  {% include "_brand.html" %}
+  <nav class="tabs" aria-label="Main">
+    {% for href, label, _ in tabs %}
+    <a href="{{ href }}" class="tab"{% if href == active %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="topbar-end">
+    {% include "_themebutton.html" %}
+    {% if auth and user %}
+    <span class="signed-in">Signed in as <strong>{{ user }}</strong></span>
+    <form method="post" action="/signout">
+      <button type="submit" class="btn btn-quiet">Sign out</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+<main class="page">
+  <h1>{{ title }}</h1>
+  <section class="panel">
+    <p>This page arrives in build step {{ step }} (see <code>docs/roadmap.md</code>).</p>
+    <p class="muted">emutracker-web {{ version }}</p>
+  </section>
+</main>
+{% endblock %}

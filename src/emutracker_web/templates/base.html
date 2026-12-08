@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+{# SPDX-License-Identifier: GPL-3.0-or-later #}
+<html lang="en-GB" class="theme-{{ theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'>
+<title>{% block title %}Emu Tracker{% endblock %}</title>
+<link rel="icon" type="image/png" href="/static/img/favicon.png">
+<link rel="stylesheet" href="/static/css/app.css?v={{ version }}">
+<script src="/static/js/htmx.min.js" defer></script>
+<script src="/static/js/app.js?v={{ version }}" defer></script>
+</head>
+<body>
+{% block body %}{% endblock %}
+</body>
+</html>

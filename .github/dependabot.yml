@@ -1,0 +1,23 @@
+# Dependabot opens a pull request when something this project uses has a new version:
+# Emu Tracker's image (docker/Dockerfile), the Python packages and the CI actions.
+# CI tests each pull request before it's merged.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
