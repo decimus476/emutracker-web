@@ -433,7 +433,7 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
   font-size: 13px; font-weight: 600; text-decoration: none;
   border: 1px solid var(--edge); background: var(--field); color: var(--ink);
 }
-.follow-tab[aria-current="true"] { background: var(--bar); border-color: var(--bar); color: var(--bar-ink); }
+.follow-tab[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .follow-table { overflow-x: auto; }
 .follow-table table { width: 100%; border-collapse: collapse; min-width: 560px; }
 .follow-table th { text-align: left; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 6px; }
