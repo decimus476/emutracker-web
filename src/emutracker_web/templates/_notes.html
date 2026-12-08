@@ -1,0 +1,39 @@
+<div class="notes">
+  <div class="notes-head">
+    <h2 class="notes-title">{{ entry.name }}</h2>
+    {% if modal %}<form method="dialog"><button class="close" aria-label="Close">×</button></form>{% endif %}
+  </div>
+  <p class="notes-links">
+    {% if project %}Project: <a href="{{ project }}" target="_blank" rel="noopener noreferrer">{{ project_text }}</a>{% endif %}
+  </p>
+  {% if sections|length > 1 %}
+  <div class="notes-tabs" role="tablist">
+    {% for s in sections %}
+    <button type="button" role="tab" class="notes-tab" data-notes-tab="{{ loop.index0 }}"
+            aria-selected="{{ 'true' if loop.first else 'false' }}">{{ s.label }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="notes-body">
+    {% for s in sections %}
+    <section class="notes-section" data-notes-panel="{{ loop.index0 }}"{% if sections|length > 1 %} aria-label="{{ s.label }}"{% endif %}>
+      {% if s.rel %}
+      <h3 class="notes-version">{{ entry.name }} {{ s.rel.version }}{% if s.rel.date %} · released {{ s.rel.date }}{% endif %}</h3>
+      {% if s.release_page %}<p class="notes-links">This release: <a href="{{ s.release_page }}" target="_blank" rel="noopener noreferrer">{{ s.release_text }}</a></p>{% endif %}
+      {% if s.html %}
+      <div class="markdown">{{ s.html }}</div>
+      {% else %}
+      <p class="muted">This project's download site doesn't give release notes{% if s.release_page %}: see the release page above{% endif %}.</p>
+      {% endif %}
+      {% elif s.error %}
+      <p class="error">Couldn't get the latest release: {{ s.error }}</p>
+      {% else %}
+      <p class="muted">Checking the latest release… open Notes again in a moment.</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% if modal %}
+  <form method="dialog" class="notes-foot"><button class="btn btn-dark">Close</button></form>
+  {% endif %}
+</div>

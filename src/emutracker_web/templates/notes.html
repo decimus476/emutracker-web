@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ entry.name }} release notes · Emu Tracker{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page">
+  <p><a href="{{ back }}">← Back</a></p>
+  <section class="panel notes-page">{% include "_notes.html" %}</section>
+</main>
+{% endblock %}

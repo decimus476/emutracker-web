@@ -1,0 +1,4 @@
+<div id="status" class="strip-text"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <span class="strip-title">{{ strip[0] }}</span>
+  {% if strip[1] %}<span class="muted">{{ strip[1] }}</span>{% endif %}
+</div>

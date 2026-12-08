@@ -1,0 +1,17 @@
+<header class="topbar">
+  {% include "_brand.html" %}
+  <nav class="tabs" aria-label="Main">
+    {% for href, label in tabs %}
+    <a href="{{ href }}" class="tab"{% if href == active %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="topbar-end">
+    {% include "_themebutton.html" %}
+    {% if auth and user %}
+    <span class="signed-in">Signed in as <strong>{{ user }}</strong></span>
+    <form method="post" action="/signout">
+      <button type="submit" class="btn btn-quiet">Sign out</button>
+    </form>
+    {% endif %}
+  </div>
+</header>

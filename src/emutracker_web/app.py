@@ -9,18 +9,24 @@ Every request passes three checks, in this order:
 """
 
 import logging
+import re
+import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from emutracker import tracker as T
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from . import __version__
+from . import __version__, dashboard, notes
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
+from .backend import KINDS, Backend, channels_of
+from .icons import Icons
+from .releases import Checker, ReleaseStore
 
 HERE = Path(__file__).resolve().parent
 COOKIE = "et_session"
@@ -41,9 +47,10 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 
-# The tabs in the top bar; pages not built yet show a note saying so.
-TABS = [("/", "Emulators", 2), ("/launchers", "Launchers", 2), ("/tools", "Tools", 2),
-        ("/follow", "Follow", 4), ("/settings", "Settings", 6)]
+# The tabs in the top bar: the three dashboards, then the pages not built yet, which show a
+# note saying which build step brings them.
+PLACEHOLDERS = [("/follow", "Follow", 4), ("/settings", "Settings", 6)]
+TABS = [(href, title) for href, title in KINDS.values()] + [(h, t) for h, t, _ in PLACEHOLDERS]
 
 log = logging.getLogger("emutracker_web")
 
@@ -74,15 +81,26 @@ def client_addr(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def create_app(settings, clock=time.time) -> FastAPI:
+def create_app(settings, clock=time.time, background=False) -> FastAPI:
+    """background: start the work a real server does by itself (the daily online emulator
+    list, release checks of what you follow, measuring the disk space). The tests leave it
+    off and start what they need."""
     app = FastAPI(title="Emu Tracker", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url=None)
     sessions = SessionStore(settings.web_dir / "sessions.json", clock)
     lockout = LockOut(clock)
     templates = Jinja2Templates(directory=str(HERE / "templates"))
+    backend = Backend(settings, clock)
+    checker = Checker(ReleaseStore(settings.web_dir / "releases.json", clock),
+                      settings.web_dir / "projects.json", clock)
+    icons = Icons(settings.web_dir / "icons", clock)
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.lockout = lockout
+    app.state.backend, app.state.checker, app.state.icons = backend, checker, icons
+    if background:
+        threading.Thread(target=_start_up, args=(backend, checker), name="start-up",
+                         daemon=True).start()
 
     def current_user(request: Request) -> str | None:
         if not settings.auth:
@@ -177,15 +195,138 @@ def create_app(settings, clock=time.time) -> FastAPI:
             return placeholder(request, title, step)
         return route
 
-    for href, title, step in TABS:
+    for href, title, step in PLACEHOLDERS:
         app.add_api_route(href, tab_route(title, step), methods=["GET"],
                           name=f"tab_{title.lower()}")
+
+    # -- the dashboards: Emulators, Launchers, Tools --
+    def board_context(kind, query, filt):
+        query = (query or "")[:100]
+        b = dashboard.board(backend, checker, icons, kind, query, filt)
+        if backend.usage is None and not backend.measuring:
+            backend.measure()
+        href, title = KINDS[kind]
+        return dict(b=b, kind=kind, page_url=href, title=title, filters=dashboard.FILTERS,
+                    strip=dashboard.status_strip(backend, checker, clock),
+                    followed_any=bool(b.tiles) or bool(backend.followed()))
+
+    def board_answer(request: Request, kind, query, filt):
+        """The whole page, or (for htmx, which asks for #board) the board and the counts."""
+        ctx = board_context(kind, query, filt)
+        if wants_board(request):
+            return templates.TemplateResponse(request, "_board.html", dict(ctx, oob=True))
+        return page(request, "dashboard.html", active=ctx["page_url"], **ctx)
+
+    def dashboard_route(kind: str):
+        def route(request: Request, q: str = "", filter: str = "all"):
+            return board_answer(request, kind, q, filter)
+        return route
+
+    for kind, (href, title) in KINDS.items():
+        app.add_api_route(href, dashboard_route(kind), methods=["GET"], name=f"tab_{kind}s")
+
+    def after_check(request: Request, kind, q, filt):
+        kind = kind if kind in KINDS else "emulator"
+        if wants_board(request):
+            return board_answer(request, kind, q, filt)
+        query = urlencode({k: v for k, v in (("q", q), ("filter", filt)) if v and v != "all"})
+        return RedirectResponse(KINDS[kind][0] + ("?" + query if query else ""), status_code=303)
+
+    @app.post("/check")
+    def check_all(request: Request, kind: str = Form("emulator"), q: str = Form(""),
+                  filter: str = Form("all")):
+        """Check now: every entry you follow, whatever the last check's age."""
+        backend.on_disk(fresh=True)
+        for entry, channels in backend.followed_entries():
+            for nightly in channels:
+                checker.check(entry, nightly)
+        backend.measure()
+        log.info("Checking every followed entry for new releases")
+        return after_check(request, kind, q, filter)
+
+    @app.post("/check/{kind}/{key}")
+    def check_one(request: Request, kind: str, key: str, q: str = Form(""),
+                  filter: str = Form("all")):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        for nightly in followed_channels(entry):
+            checker.check(entry, nightly)
+        return after_check(request, kind, q, filter)
+
+    def followed_channels(entry):
+        return channels_of(entry, backend.followed().get(entry.id, "stable"))
+
+    # -- release notes --
+    @app.get("/notes/{kind}/{key}")
+    def release_notes(request: Request, kind: str, key: str):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        channels = followed_channels(entry)
+        sections = []
+        for nightly in channels:
+            cached = checker.store.get(entry.id, nightly)
+            if cached is None:
+                checker.check(entry, nightly)
+            rel = cached["rel"] if cached else None
+            page_url = (rel.url if rel and rel.url else "") or T.release_page(entry.cfg)
+            sections.append({
+                "label": entry.nightly_label.capitalize() if nightly else "Stable",
+                "rel": rel, "error": cached["error"] if cached and not rel else "",
+                "html": notes.render(rel.notes) if rel and rel.notes else "",
+                "release_page": page_url,
+                "release_text": rel.version if rel and rel.url else _short_url(page_url)})
+        project = T.project_page(entry.cfg)
+        for s in sections:                       # don't link the same page twice
+            if s["release_page"] == project:
+                s["release_page"] = ""
+        ctx = dict(entry=entry, sections=sections, project=project,
+                   project_text=_short_url(project))
+        if request.headers.get("hx-request"):
+            return templates.TemplateResponse(request, "_notes.html", dict(ctx, modal=True))
+        return page(request, "notes.html", active=KINDS[kind][0], modal=False,
+                    back=KINDS[kind][0], **ctx)
+
+    # -- icons --
+    @app.get("/icons/{kind}/{key}")
+    def icon(kind: str, key: str):
+        entry = backend.entry(kind, key)
+        found = icons.cached(entry) if entry else None
+        if not found:
+            return Response(status_code=404)
+        data, media = found
+        return Response(data, media_type=media,
+                        headers={"Cache-Control": "private, max-age=3600",
+                                 "Content-Security-Policy": "default-src 'none'; sandbox"})
 
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     # Outermost: behind a trusted reverse proxy, the real visitor's address (X-Forwarded-For)
     # replaces the proxy's, so the wrong-password count is per visitor, not one for everyone.
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.trusted_proxies)
     return app
+
+
+def wants_board(request: Request) -> bool:
+    """An htmx request for the board alone (a search, a filter, the refresh while checking),
+    not a page load (htmx's history restore asks for the whole page)."""
+    return (request.headers.get("hx-request") == "true" and request.headers.get("hx-target") == "board"
+            and not request.headers.get("hx-history-restore-request"))
+
+
+def _start_up(backend, checker):
+    """A real server's first jobs: the online emulator list (once a day, shared with the
+    command line), then the checks that are due and the disk space."""
+    try:
+        T.check_online()
+    except Exception as e:                       # never stops the server
+        log.warning("Couldn't check the online emulator list: %s", e)
+    checker.check_stale(backend.followed_entries())
+    backend.measure()
+
+
+def _short_url(url: str) -> str:
+    return re.sub(r"^https?://(www\.)?", "", url or "").rstrip("/")
 
 
 def _duration(seconds: int) -> str:

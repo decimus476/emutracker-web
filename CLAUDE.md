@@ -23,7 +23,13 @@ setup).
 | `src/emutracker_web/settings.py` | Settings from the environment (`EMUTRACKER_WEB_*`, folders). |
 | `src/emutracker_web/auth.py` | Sign-in: password check, sessions (`/config/web/sessions.json`), the wrong-password lock-out. |
 | `src/emutracker_web/app.py` | `create_app()`: the FastAPI app, middleware (sign-in, origin check, security headers), routes. |
-| `src/emutracker_web/templates/` | Jinja2 pages (`base.html` has the top bar). |
+| `src/emutracker_web/backend.py` | `Backend`: Emu Tracker's folders and lists for this process, the entries of each kind, what you follow (`webui.json`'s `"follow"`, else what's on disk), disk space. |
+| `src/emutracker_web/releases.py` | `ReleaseStore` (`/config/web/releases.json`) and `Checker`: release checks in the background, archived projects (`projects.json`). |
+| `src/emutracker_web/dashboard.py` | What each tile shows (its status, versions, buttons), the filters and search, the status strip. |
+| `src/emutracker_web/icons.py` | Icons fetched in the background, cached in `/config/web/icons`; only real pictures are served. |
+| `src/emutracker_web/notes.py` | Release notes as safe HTML (`markdown-it-py`, no raw HTML, safe links only). |
+| `src/emutracker_web/entry.py`, `ondisk.py` | Copied from Emu Tracker's desktop app (see below). |
+| `src/emutracker_web/templates/` | Jinja2 pages: `base.html`, `_topbar.html`, `dashboard.html` (with `_board.html`, `_tile.html`: htmx swaps `#board` alone for searches, filters and the refresh while checking), `_notes.html` (the Notes window, or a page of its own without htmx). |
 | `src/emutracker_web/static/` | CSS (light and dark through CSS variables), `app.js`, bundled `htmx.min.js` (2.0.11), Russo One + OFL, the logo. |
 | `docker/` | `Dockerfile` (`FROM ghcr.io/decimus476/emutracker:<version>`), `entrypoint.sh`. |
 | `requirements.txt`, `requirements-dev.txt` | Pinned packages for the image / for the tests. |
@@ -51,7 +57,11 @@ setup).
   Content-Security-Policy (`default-src 'self'`), so no inline scripts or `style=` attributes
   set by script, and no `on...=` handlers: put behaviour in `static/js/app.js`.
 - Every state-changing request is a POST (or another non-GET) and passes the origin check; GETs
-  change nothing.
+  change nothing (showing a page may start a release check that's due, nothing more).
+- Nothing reaches the page unescaped: Jinja2 escapes everything; text from projects (release
+  notes) only through `notes.render`; pictures from the internet only through `icons.py`.
+- Anything that uses the network runs in the background (`Checker`, `Icons`); a page never
+  waits for it. The tests replace `T.fetch_release`, `T.project_archived` and `icons._get`.
 - Colours only as CSS variables in `static/css/app.css` (light and dark); the accent is
   `#009AC7`.
 - Save files with a temporary file swapped in (`write_safely` in `settings.py`), never a plain
@@ -65,10 +75,10 @@ setup).
 Copied from Emu Tracker's desktop app (`src/emutracker/app/`) and adapted; keep them in step with
 the originals (Emu Tracker's CLAUDE.md lists the same):
 
-- `worker.py`: `Worker._job`, `Worker._remap`, `Worker._icon_urls` (and the icon rules).
-- `ondisk.py`, `entry.py`.
-
-(Arriving in build steps 2 and 3.)
+- `worker.py`: `Worker._job`, `Worker._remap` (arriving in build step 3), `Worker._icon_urls`
+  and `_get` (in `icons.py`, with the icon rules).
+- `ondisk.py`, `entry.py` (as they are, only the import of the backend changed).
+- `notes.py`: `_html_to_markdown`, `notes_markdown` (in `notes.py`).
 
 ## Working with the maintainer
 

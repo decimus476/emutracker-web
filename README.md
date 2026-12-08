@@ -20,6 +20,7 @@ services:
       EMUTRACKER_WEB_PASSWORD: "choose-a-password"   # required
       # EMUTRACKER_WEB_USER: admin
       # EMUTRACKER_WEB_TRUSTED_PROXIES: 172.18.0.5   # behind a reverse proxy: its address (see below)
+      # EMUTRACKER_GITHUB_TOKEN: ghp_...   # optional: GitHub allows 5,000 checks an hour instead of 60
       PUID: "1000"        # files are written as this user and group (Unraid: 99 / 100)
       PGID: "1000"
       TZ: Europe/London   # for the daily schedule
@@ -46,4 +47,4 @@ Then open `http://<server>:8476` and sign in.
 ## Licence
 
 GPL-3.0-or-later. Russo One font: SIL Open Font License (`src/emutracker_web/static/fonts/OFL.txt`).
-htmx: Zero-Clause BSD.
+htmx: Zero-Clause BSD. markdown-it-py (release notes): MIT.

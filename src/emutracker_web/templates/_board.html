@@ -1,0 +1,28 @@
+<div id="board" class="board"{% if b.busy %} hx-get="{{ page_url }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML" hx-include="#controls"{% endif %}>
+  {% if not b.tiles and not followed_any %}
+  <div class="welcome panel">
+    <img src="/static/img/logo.png" alt="" width="96" height="96">
+    <h2>Welcome to Emu Tracker</h2>
+    <p class="muted">You're not following anything yet. Pick the emulators, launchers and tools you want to keep, and which systems to download them for.</p>
+    <a class="btn btn-go btn-link" href="/follow">Choose what to follow</a>
+    <p class="muted small">Until you choose, this page shows what's already in your collection.</p>
+  </div>
+  {% elif not b.tiles %}
+  <div class="empty panel">
+    <p>You don't follow any {{ title|lower }} yet.</p>
+    <a href="/follow">Choose them on the Follow page</a>
+  </div>
+  {% elif not b.shown %}
+  <div class="empty panel">
+    <p>Nothing here matches{% if b.query %} "{{ b.query }}"{% endif %}{% if b.filter != "all" %} in {{ filters[b.filter] }}{% endif %}.</p>
+  </div>
+  {% else %}
+  <div class="tiles">
+    {% for t in b.shown %}{% include "_tile.html" %}{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% if oob %}
+{% for key in filters if key != "all" %}{% include "_count.html" %}{% endfor %}
+{% include "_status.html" %}
+{% endif %}

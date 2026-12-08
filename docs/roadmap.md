@@ -20,8 +20,9 @@ versions, like the app.
   it (`docker exec ... python3 /app/emutracker.py ...`).
 - **Copied, not shared:** a few parts of the desktop app (the download queue rules
   `Worker._job` / `_remap`, the helpers in `app/ondisk.py` and `app/entry.py`, the icon lookup
-  `_icon_urls`) were copied here and adapted, so the desktop app didn't have to change. Emu
-  Tracker's CLAUDE.md lists them; when they change there, change them here.
+  `_icon_urls` and `_get`, the release-notes clean-up `notes_markdown`) were copied here and
+  adapted, so the desktop app didn't have to change. Emu Tracker's CLAUDE.md lists them; when
+  they change there, change them here.
 - **Scope:** the same as Emu Tracker - an archival tool only. No BIOS, firmware, ROM handling or
   emulator setup.
 
@@ -57,7 +58,20 @@ accounts. Reaching it from outside the home is left to the owner's VPN or revers
 - **Settings:** everything the web UI chooses is in its own file, `/config/web/webui.json`: what
   you follow, OSes, Linux formats, CPU types, old versions to keep, collection mode, per-entry
   channels, schedule, theme, network path. Not `selection.json` (the command line's) or `gui.json`
-  (the desktop app's).
+  (the desktop app's). What you follow and each entry's channel are one setting:
+  `"follow": {"emulator:dolphin": "both", "tool:retool": "stable", ...}` (stable / nightly /
+  both). **Until it's saved** (the Follow page, step 4), the dashboard follows what's already in
+  the collection, with the channels found there - so an existing collection shows up at once.
+- **Release checks:** in the background, four at a time, for what you follow. A result older
+  than 6 hours is checked again when it's shown; **Check now** checks everything at once, and
+  **Retry** one entry. Results are kept in `/config/web/releases.json` (and whether a project is
+  archived, asked weekly, in `projects.json`), icons in `/config/web/icons`. The page refreshes
+  itself every few seconds while checks are running. The dashboard only reads the collection;
+  the collection's `source_status.json` is written from step 3, with downloads.
+- **Release notes** are the projects' own text, so they're shown as Markdown with every bit of
+  HTML in them made harmless (`markdown-it-py`, its HTML switched off; links only http(s) and
+  mailto, opening in a new tab; pictures shown as their text). Icons are only served when they
+  are an ordinary picture (PNG, JPEG, GIF, WebP, ICO, BMP; never SVG).
 - **Folders:** `/data` is the collection (`emulators/`, `launchers/`, `tools/`), `/config` holds
   settings, the GitHub token file and the cache. Files are written as `PUID` / `PGID`, like Emu
   Tracker's image.
@@ -152,8 +166,9 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
         main), Dependabot. Tried on Unraid from a custom template (2026-12-08): sign-in, lock-out,
         theme, remember me across a restart, files owned by PUID / PGID, no start without a
         password.
-  - [ ] **2. Dashboard (read-only):** the real list, release checks, status, versions on disk,
-        icons, search and filters, Notes.
+  - [x] **2. Dashboard (read-only):** the real list, release checks, status, versions on disk,
+        icons, search and filters, Notes. Also Check now and Retry; Update all, Update /
+        Download, Files and the Downloads column are there but greyed out until their steps.
   - [ ] **3. Downloads:** the copied queue, live progress (SSE), pause / resume / cancel, Update
         all (asks first), Retry, the activity log.
   - [ ] **4. Follow page** and `webui.json`.

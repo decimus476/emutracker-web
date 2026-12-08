@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Emu Tracker's backend as the web UI uses it: the collection's folders, the entries (the
+emulator list plus your own entries), what you follow, and the disk space used.
+
+Emu Tracker (`emutracker.tracker`, imported as T) keeps its state in module globals (the
+lists, the folders, the GitHub token), so there is one Backend per process.
+
+Nothing here writes to the collection (/data): it only reads manifests and folders. The web
+UI's own files go in /config/web; Emu Tracker's cache and token in /config/emutracker...
+(XDG_CONFIG_HOME=/config in the image).
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+
+from emutracker import tracker as T
+
+from .entry import Entry
+
+# The three lists, in tab order: kind -> (the tab's address, its title)
+KINDS = {"emulator": ("/", "Emulators"), "launcher": ("/launchers", "Launchers"),
+         "tool": ("/tools", "Tools")}
+CHANNELS = ("stable", "nightly", "both")
+ON_DISK_EVERY = 30          # seconds: how long "what's in the collection" is reused
+
+
+class Backend:
+    """The collection and its entries. `settings` is emutracker_web.settings.Settings."""
+
+    def __init__(self, settings, clock=time.time):
+        self.settings, self.clock = settings, clock
+        self.lock = threading.Lock()
+        # The emulators folder (what Emu Tracker calls root); launchers/ and tools/ beside it.
+        # Not created here: a missing folder just means nothing has been downloaded yet.
+        self.root = T.set_folders(settings.data_dir)
+        T.load_cached_definitions()          # the online list, as last downloaded
+        self.token_source = T.load_github_token()
+        self.custom = T.load_custom_emulators(self.root) if self.root.is_dir() else {}
+        self._on_disk = (0.0, {})            # (when, {entry id: channel})
+        self.usage = None                    # (current bytes, archived bytes, when) or None
+        self.measuring = False
+
+    @property
+    def webui_file(self) -> Path:
+        return self.settings.web_dir / "webui.json"
+
+    # -- the entries --
+    def entries(self, kind):
+        """Every entry of a kind ("emulator", "launcher", "tool"), sorted by name, your own
+        entries last (as in the desktop app)."""
+        table = T.table_for(kind)
+        out = [Entry(kind, key, cfg) for key, cfg in list(table.items())]
+        out.sort(key=lambda e: (bool(e.cfg.get("custom")), e.name.lower()))
+        return out
+
+    def entry(self, kind, key):
+        cfg = T.table_for(kind).get(key) if kind in KINDS else None
+        return Entry(kind, key, cfg) if cfg else None
+
+    # -- what you follow --
+    def followed(self):
+        """{entry id: "stable" / "nightly" / "both"}. From webui.json once you have chosen
+        (the Follow page); until then, what's already in the collection."""
+        try:
+            chosen = json.loads(self.webui_file.read_text(encoding="utf-8")).get("follow")
+        except (OSError, ValueError, AttributeError):
+            chosen = None
+        if isinstance(chosen, dict):
+            return {eid: ch for eid, ch in chosen.items() if isinstance(eid, str) and ch in CHANNELS}
+        return self.on_disk()
+
+    def on_disk(self, fresh=False):
+        """{entry id: channel} for every entry with files in the collection: the channels
+        that have files (stable, nightly or both). Reused for ON_DISK_EVERY seconds."""
+        with self.lock:
+            when, found = self._on_disk
+            if not fresh and self.clock() - when < ON_DISK_EVERY:
+                return dict(found)
+        found = {}
+        for kind in KINDS:
+            for e in self.entries(kind):
+                manifest = T.load_manifest(e.folder(self.root))
+                have = [ch for ch in ("stable", "nightly")
+                        if manifest and T.channel_state(manifest, ch)["files"]]
+                if have:
+                    found[e.id] = "both" if len(have) == 2 else have[0]
+        with self.lock:
+            self._on_disk = (self.clock(), found)
+        return dict(found)
+
+    def followed_entries(self, kind=None):
+        """[(entry, [nightly flags])] that you follow, of one kind or all, sorted like entries()."""
+        follow = self.followed()
+        out = []
+        for k in ([kind] if kind else KINDS):
+            for e in self.entries(k):
+                if e.id in follow:
+                    out.append((e, channels_of(e, follow[e.id])))
+        return out
+
+    # -- disk space --
+    def measure(self):
+        """Work out the space the followed entries use, in the background (a walk through
+        every folder takes a moment on a big collection)."""
+        with self.lock:
+            if self.measuring:
+                return
+            self.measuring = True
+        threading.Thread(target=self.measure_now, name="measure", daemon=True).start()
+
+    def measure_now(self):
+        current = archived = 0
+        try:
+            for e, _ in self.followed_entries():
+                folder = e.folder(self.root)
+                if folder.is_dir():
+                    c, a = T.folder_usage(folder)
+                    current, archived = current + c, archived + a
+            self.usage = (current, archived, self.clock())
+        finally:
+            self.measuring = False
+
+
+def channels_of(entry, channel):
+    """The channels to show for a choice: [False] stable, [True] nightly / pre-release,
+    [False, True] both. Entries without a nightly channel are always stable."""
+    if not entry.nightly_ok:
+        return [False]
+    return {"nightly": [True], "both": [False, True]}.get(channel, [False])

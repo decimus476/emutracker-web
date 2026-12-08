@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Emu Tracker{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page dash">
+  <section class="dash-main">
+    <div class="strip panel">
+      {% include "_status.html" %}
+      <button type="button" class="btn btn-go" disabled title="Downloads arrive in build step 3">Update all</button>
+      <form method="post" action="/check" hx-post="/check" hx-include="#controls" hx-target="#board" hx-swap="outerHTML">
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <button type="submit" class="btn btn-dark" title="Check every entry you follow for a new release">Check now</button>
+      </form>
+    </div>
+
+    <form id="controls" class="controls" role="search" method="get" action="{{ page_url }}"
+          hx-get="{{ page_url }}" hx-target="#board" hx-swap="outerHTML" hx-push-url="true"
+          hx-trigger="input delay:300ms, submit">
+      <label class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <span class="visually-hidden">Search</span>
+        <input type="search" name="q" value="{{ b.query }}" maxlength="100" autocomplete="off"
+               placeholder="Search by name or system">
+      </label>
+      <fieldset class="filters">
+        <legend class="visually-hidden">Show</legend>
+        {% for key, label in filters.items() %}
+        <label class="chip">
+          <input type="radio" name="filter" value="{{ key }}"{% if key == b.filter %} checked{% endif %}>
+          <span>{{ label }}{% if key != "all" %} {% include "_count.html" %}{% endif %}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      <button type="submit" class="visually-hidden">Search</button>
+    </form>
+
+    {% include "_board.html" %}
+  </section>
+
+  <aside class="side panel" aria-label="Downloads and activity">
+    <div class="side-tabs">
+      <span class="side-tab" aria-current="true">Downloads</span>
+      <span class="side-tab">Activity log</span>
+    </div>
+    <p class="side-empty">Nothing downloading.</p>
+    <p class="side-empty muted">Downloads and the activity log arrive in build step 3.</p>
+  </aside>
+</main>
+<dialog id="modal" class="modal" aria-label="Release notes"></dialog>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% set e = t.entry %}
+<article class="tile">
+  <div class="tile-head">
+    {% if t.icon %}
+    <img class="tile-icon" src="/icons/{{ e.kind }}/{{ e.key }}" alt="" width="44" height="44">
+    {% else %}
+    <div class="tile-letter face-{{ t.colour }}" aria-hidden="true">{{ t.letter }}</div>
+    {% endif %}
+    <div class="tile-names">
+      <h3 class="tile-name">{{ e.name }}</h3>
+      <span class="tile-sub" title="{{ e.subtitle }}">{{ e.subtitle }}</span>
+      <span class="tile-badges">
+        <a class="badge badge-channel" href="/follow" title="Change this on the Follow page">{{ t.channel_badge }}</a>
+        {% if t.custom %}<span class="badge badge-custom" title="One of your own entries">CUSTOM</span>{% endif %}
+      </span>
+    </div>
+    {% if t.tag %}<span class="tag tag-{{ t.status }}"{% if t.tag_title %} title="{{ t.tag_title }}"{% endif %}>{{ t.tag }}</span>{% endif %}
+  </div>
+  <div class="tile-versions">
+    <span>On disk <strong>{{ t.have }}</strong></span>
+    <span>Latest <strong title="{{ t.latest_title }}">{{ t.latest }}</strong></span>
+  </div>
+  <div class="tile-buttons">
+    {% if t.has_notes %}
+    <a class="btn btn-dark" href="/notes/{{ e.kind }}/{{ e.key }}" hx-get="/notes/{{ e.kind }}/{{ e.key }}"
+       hx-target="#modal" hx-swap="innerHTML" title="Release notes">Notes</a>
+    {% else %}
+    <button type="button" class="btn btn-off" disabled title="No release notes or release page known">Notes</button>
+    {% endif %}
+    <button type="button" class="btn btn-dark" disabled title="The Files panel arrives in build step 7">Files</button>
+    {% if t.button == "Retry" %}
+    <form method="post" action="/check/{{ e.kind }}/{{ e.key }}" hx-post="/check/{{ e.kind }}/{{ e.key }}"
+          hx-include="#controls" hx-target="#board" hx-swap="outerHTML">
+      <button type="submit" class="btn btn-update"{% if not t.button_on %} disabled{% endif %} title="{{ t.button_title }}">Retry</button>
+    </form>
+    {% else %}
+    <button type="button" class="btn {{ 'btn-update' if t.status in ('update', 'missing') else 'btn-off' }}" disabled
+            title="{{ t.button_title }}{% if t.status in ('update', 'missing') %} · downloads arrive in build step 3{% endif %}">{{ t.button }}</button>
+    {% endif %}
+  </div>
+</article>
