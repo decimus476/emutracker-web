@@ -186,6 +186,13 @@ Your own icons (upload), themes beyond light / dark, Verify, notifications
   - [ ] **6. Settings** and the built-in schedule (trim, token, network path, theme, account).
   - [ ] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
         layout, a dark-mode pass over every screen.
+        - Follow page (agreed 2026-12-08, after trying step 4 on a phone): the systems column
+          shows up to three systems then "+N more", which opens the full list in place
+          (`<details>`, no script), on every screen size, as the mock-up's "Multi-system (25)"
+          intended; launchers' and tools' descriptions cut to one line on phones. On phones each
+          row becomes a compact card: tick + name + status, then the systems line, then the
+          channel menu; the whole card toggles the tick; no sideways scrolling. Wide screens
+          keep the table.
   - [ ] **8. Release:** README (including the reverse-proxy setting, with an example for each
         common proxy), `compose.yaml`, Unraid template, the image made public on
         ghcr.io (Package settings > Change visibility), release 0.1.0.
