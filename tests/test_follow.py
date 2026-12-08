@@ -7,6 +7,7 @@ import _env  # noqa: F401  (first: paths and throwaway folders)
 
 import json
 import re
+import time
 import unittest
 from unittest import mock
 
@@ -132,6 +133,29 @@ class FollowTest(unittest.TestCase):
         page = self.client.get("/follow?kind=tool").text
         self.assertRegex(page, r'data-follow-all="tool"[^>]* checked>')
         self.assertNotRegex(page, r'data-follow-all="emulator"[^>]* checked>')
+
+    def test_status_while_checking_and_after_a_failed_check(self):
+        from emutracker_web import releases
+        backend, checker = self.app.state.backend, self.app.state.checker
+        entry = backend.entries("emulator")[0]
+        checker.store.put(entry.id, False, None, "GitHub's hourly limit reached")
+        data = self.client.get("/follow/status").json()
+        self.assertEqual(data["rows"][f"f-emulator-{entry.key}"][:2], ["failed", "Couldn't check"])
+        self.assertFalse(data["busy"])
+        self.assertFalse(checker.stale(entry.id, False))
+        self.clock_skip = releases.RETRY_FAILED_AFTER + 1        # failed checks are retried soon
+        with mock.patch.object(checker, "clock", return_value=time.time() + self.clock_skip):
+            self.assertTrue(checker.stale(entry.id, False))
+        with checker.lock:
+            checker.running.add((entry.id, False))
+        try:
+            data = self.client.get("/follow/status").json()
+            self.assertTrue(data["busy"])
+            self.assertEqual(data["rows"][f"f-emulator-{entry.key}"][1], "Checking…")
+            self.assertIn("data-checking", self.client.get("/follow").text)
+        finally:
+            with checker.lock:
+                checker.running.clear()
 
     def test_status_from_what_is_known(self):
         self.app.state.checker.store.put("emulator:dolphin", False, RELEASE, "")

@@ -23,7 +23,7 @@
       <label class="opt">Every day at
         <input type="time" name="time" value="{{ choices.schedule.time }}" form="settings-form" required aria-label="Time of the daily run"></label>
       <p class="hint">
-        Time zone: {{ tz_name }}{% if tz_set %} (the container's TZ setting){% else %} (set TZ in the container's settings to use yours, e.g. Europe/London){% endif %}.
+        Time zone: {{ tz_name }}{% if tz_set %} (the container's TZ setting){% elif tz_unknown %}: the container's TZ setting is "{{ tz_unknown }}", which isn't a time zone name (like America/New_York), so UTC is used{% else %}: the container has no TZ setting, so UTC is used. Add TZ with your time zone to its settings{% endif %}.
         {% if running == "run" %}A run is going on now.{% elif next_run %}Next run: {{ next_run }}.{% else %}The schedule is off.{% endif %}
         {% if last_run %}Last run: {{ last_run }}{% if last_result %} ({{ last_result }}){% endif %}.{% endif %}
       </p>
@@ -59,12 +59,7 @@
       {% else %}
       {% if token_saved %}
       <div class="status-box row">
-        <span>
-          {% if token_checking %}<strong>Token saved</strong> <span class="hint">· checking it with GitHub…</span>
-          {% elif token_result and token_result[0] is sameas false %}<strong class="bad">✗ Token saved, but not working</strong> <span class="hint">· {{ token_result[1] }}</span>
-          {% elif token_result and token_result[0] %}<strong class="good">✓ Token saved</strong> <span class="hint">· {{ token_result[1] }}</span>
-          {% else %}<strong>Token saved</strong>{% if token_result %} <span class="hint">· {{ token_result[1] }}</span>{% endif %}{% endif %}
-        </span>
+        {% include "_token_status.html" %}
         <form method="post" action="/settings/token/remove"><button class="btn btn-ghost" type="submit">Remove</button></form>
       </div>
       {% endif %}

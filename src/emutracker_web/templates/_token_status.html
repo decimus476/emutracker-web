@@ -1,0 +1,7 @@
+{# The saved token's state; while GitHub is being asked, it asks the server again shortly #}
+<span id="token-status"{% if token_checking %} hx-get="/settings/token-status" hx-trigger="load delay:2s" hx-swap="outerHTML"{% endif %}>
+  {% if token_checking %}<strong>Token saved</strong> <span class="hint">· checking it with GitHub…</span>
+  {% elif token_result and token_result[0] is sameas false %}<strong class="bad">✗ Token saved, but not working</strong> <span class="hint">· {{ token_result[1] }}</span>
+  {% elif token_result and token_result[0] %}<strong class="good">✓ Token saved</strong> <span class="hint">· {{ token_result[1] }}</span>
+  {% else %}<strong>Token saved</strong>{% if token_result %} <span class="hint">· {{ token_result[1] }}</span>{% endif %}{% endif %}
+</span>

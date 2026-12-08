@@ -12,6 +12,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import os
 import re
 import sys
 import threading
@@ -214,7 +215,17 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     def follow_page(request, choices, kind="emulator", saved=False, status=200, news="", added=""):
         return page(request, "follow.html", status=status, title="Follow", active="/follow",
                     kind=kind if kind in KINDS else "emulator", saved=saved, news=news,
-                    added=added, **follow.context(backend, checker, choices))
+                    added=added, checking=checker.any_busy(),
+                    **follow.context(backend, checker, choices))
+
+    @app.get("/follow/status")
+    def follow_status():
+        """The Status column, for the page to update while checks run (JSON; drawn with
+        textContent, so nothing in it is read as HTML)."""
+        rows = {}
+        for kind in KINDS:
+            rows.update(follow.statuses(backend, checker, kind))
+        return JSONResponse({"busy": checker.any_busy(), "rows": rows})
 
     @app.get("/follow")
     def show_follow(request: Request, kind: str = "emulator", saved: str = "", added: str = "",
@@ -375,6 +386,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                     last_run=_when(state.get("last_run"), clock), last_result=state.get("last_result", ""),
                     last_trim=_when(state.get("last_trim"), clock), last_trim_text=state.get("last_trim_text", ""),
                     tz_name=tz_name, tz_set=tz_set, usage=backend.collection_usage,
+                    tz_unknown="" if tz_set else os.environ.get("TZ", "").strip()[:60],
                     keep_old=backend.download_settings()["keep_old"],
                     token_env=prefs.Token.from_env(), token_saved=prefs.Token.saved(),
                     token_result=token.result, token_checking=token.checking,
@@ -417,7 +429,17 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         except OSError as e:
             return settings_page(request, status=500, token_error=f"Couldn't save the token: {e}")
         activity.add("GitHub token saved")
+        token.wait(8)                         # GitHub's answer, usually in a second
+        if token.result and token.result[0]:
+            n = checker.retry_failed(backend.followed_entries())
+            if n:
+                activity.add(f"Checking again the {n} release{'' if n == 1 else 's'} that couldn't be checked")
         return RedirectResponse("/settings?saved=token#token", status_code=303)
+
+    @app.get("/settings/token-status")
+    def token_status(request: Request):
+        return templates.TemplateResponse(request, "_token_status.html", dict(
+            token_checking=token.checking, token_result=token.result))
 
     @app.post("/settings/token/remove")
     def remove_token(request: Request):

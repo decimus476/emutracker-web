@@ -210,6 +210,37 @@
     }
 
     // the tick box in each table's header: follow all of that tab, or none
+    // While release checks run (just after saving), the Status column updates itself
+    function showStatus(cell, st) {
+      cell.textContent = "";
+      var span = document.createElement("span");
+      if (st[1]) {
+        span.className = "tag tag-" + st[0];
+        span.textContent = st[1];
+        if (st[2]) span.title = st[2];
+      } else {
+        span.className = "muted small";
+        span.textContent = "–";
+        span.title = "Checked once you follow it";
+      }
+      cell.appendChild(span);
+    }
+    function pollStatus() {
+      fetch("/follow/status", { credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          Object.keys(data.rows).forEach(function (id) {
+            var row = document.getElementById(id);
+            var cell = row && row.querySelector("[data-status]");
+            if (cell) showStatus(cell, data.rows[id]);
+          });
+          if (data.busy) setTimeout(pollStatus, 3000);
+        })
+        .catch(function () { setTimeout(pollStatus, 10000); });
+    }
+    if (form.hasAttribute("data-checking")) setTimeout(pollStatus, 2000);
+
     form.querySelectorAll("[data-follow-all]").forEach(function (all) {
       all.hidden = false;
       all.addEventListener("change", function () {

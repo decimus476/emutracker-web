@@ -113,26 +113,39 @@ def save(backend, choices: Choices):
 
 def status(checker, entry):
     """(tag class, label, hover text) from what's known without asking the internet: the
-    list's own notes and the last release check, if there was one."""
+    list's own notes and the last release check, if there was one - or that it's being
+    checked, or that the last check failed."""
     if entry.cfg.get("retired"):
         return "retired", "Retired", f"No longer available: {entry.cfg['retired']}"
     if entry.cfg.get("manual"):
         return "manual", "Manual", f"Manual download: {entry.cfg['manual']}"
     if checker.project(entry.id).get("archived"):
         return "archived", "ARCHIVED", "The project's repository is archived: no new releases."
-    dates, checked = [], False
+    dates, checked, problem = [], False, ""
     for nightly in (False, True):
         cached = checker.store.get(entry.id, nightly)
         if cached and cached["rel"]:
             checked = True
             if cached["rel"].date:
                 dates.append(cached["rel"].date)
+        elif checker.failed(cached) and not nightly:
+            problem = cached["error"]
+    if checker.busy(entry.id) and not checked:
+        return "checking", "Checking…", "Looking for its latest release"
     age = T.days_since(max(dates)) if dates else None
     if age is not None and age > T.INACTIVE_DAYS:
         return "quiet", f"QUIET {age // 365}Y+", f"No new release since {max(dates)}."
     if checked:
         return "ok", "Active", f"Latest release {max(dates)}" if dates else ""
+    if problem:
+        return "failed", "Couldn't check", f"{problem} (tried again in a few minutes)"
     return "", "", ""
+
+
+def statuses(backend, checker, kind):
+    """{row id: [tag class, label, hover text]} for every entry of a kind (the page updates
+    its Status column with these while checks are running)."""
+    return {f"f-{e.kind}-{e.key}": list(status(checker, e)) for e in backend.entries(kind)}
 
 
 def rows(backend, checker, choices: Choices, kind):

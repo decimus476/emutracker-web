@@ -17,7 +17,7 @@
   <p class="notice">Until you save this page, the dashboard follows what's already in your collection: those are ticked below.</p>
   {% endif %}
 
-  <form method="post" action="/follow" class="follow-form" data-follow-form>
+  <form method="post" action="/follow" class="follow-form" data-follow-form{% if checking %} data-checking{% endif %}>
     <input type="hidden" name="kind" value="{{ kind }}" data-follow-kind>
     <div class="follow-grid">
       <section class="panel follow-projects" aria-label="Projects">
@@ -63,7 +63,7 @@
                   {% if r.entry.cfg.get("custom") %}<span class="badge badge-custom" title="One of your own entries">CUSTOM</span>{% endif %}
                 </td>
                 <td class="muted small">{{ r.entry.subtitle }}</td>
-                <td>{% if r.tag %}<span class="tag tag-{{ r.status }}"{% if r.tag_title %} title="{{ r.tag_title }}"{% endif %}>{{ r.tag }}</span>{% else %}<span class="muted small" title="Checked once you follow it">–</span>{% endif %}</td>
+                <td data-status>{% if r.tag %}<span class="tag tag-{{ r.status }}"{% if r.tag_title %} title="{{ r.tag_title }}"{% endif %}>{{ r.tag }}</span>{% else %}<span class="muted small" title="Checked once you follow it">–</span>{% endif %}</td>
                 <td>
                   {% if r.entry.nightly_ok %}
                   <select name="ch:{{ r.entry.id }}" aria-label="Channel for {{ r.entry.name }}">

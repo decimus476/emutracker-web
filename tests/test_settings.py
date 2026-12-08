@@ -136,6 +136,49 @@ class SettingsTest(unittest.TestCase):
         self.assertNotIn(TOKEN, T.token_file().read_text())
         self.assertNotIn("Token saved", self.client.get("/settings").text)
 
+    def test_token_answer_shown_straight_after_saving(self):
+        self.client.post("/settings/token", data={"token": TOKEN}, headers=ORIGIN)
+        page = self.client.get("/settings").text                  # no waiting here
+        self.assertIn("✓ Token saved", page)
+        self.assertNotIn('hx-get="/settings/token-status"', page)
+
+    def test_slow_answer_updates_itself(self):
+        import threading
+        go = threading.Event()
+
+        def slow():
+            go.wait(10)
+            return True, "GitHub accepted it"
+        with mock.patch.object(T, "check_github_token", side_effect=slow), \
+                mock.patch.object(self.app.state.token, "wait"):
+            self.client.post("/settings/token", data={"token": TOKEN}, headers=ORIGIN)
+            page = self.client.get("/settings").text
+            self.assertIn("checking it with GitHub…", page)
+            self.assertIn('hx-get="/settings/token-status" hx-trigger="load delay:2s"', page)
+            go.set()
+            self.app.state.token.checking and time.sleep(0.2)
+        self.app.state.token.wait()
+        part = self.client.get("/settings/token-status", headers=HX).text
+        self.assertIn("✓ Token saved", part)
+        self.assertNotIn("hx-get", part)
+
+    def test_working_token_retries_failed_checks(self):
+        backend, checker = self.app.state.backend, self.app.state.checker
+        entry = backend.entries("emulator")[0]
+        backend.save_webui(follow={entry.id: "stable"})
+        checker.store.put(entry.id, False, None, "GitHub's hourly limit reached")
+        with mock.patch.object(checker, "check") as check:
+            self.client.post("/settings/token", data={"token": TOKEN}, headers=ORIGIN)
+        check.assert_called_once_with(mock.ANY, False)
+        self.assertIn("Checking again the 1 release that couldn't be checked",
+                      "\n".join(self.app.state.activity.last()))
+
+    def test_time_zone_not_set_or_unknown(self):
+        with mock.patch.dict(os.environ, {"TZ": ""}):
+            self.assertIn("the container has no TZ setting, so UTC is used", self.client.get("/settings").text)
+        with mock.patch.dict(os.environ, {"TZ": "New York"}):
+            self.assertIn("the container's TZ setting is \"New York\", which isn't a time zone name", self.client.get("/settings").text)
+
     def test_token_not_working(self):
         with mock.patch.object(T, "check_github_token", return_value=(False, "GitHub rejected it")):
             self.client.post("/settings/token", data={"token": TOKEN}, headers=ORIGIN)

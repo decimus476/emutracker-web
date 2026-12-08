@@ -23,6 +23,7 @@ from emutracker import tracker as T
 from .settings import write_safely
 
 RECHECK_AFTER = 6 * 3600          # a result older than this is checked again when shown
+RETRY_FAILED_AFTER = 10 * 60      # a check that failed (no network, GitHub's hourly limit)
 PROJECT_RECHECK = 7 * 86400       # whether a repository is archived: asked weekly
 
 log = logging.getLogger("emutracker_web")
@@ -99,7 +100,29 @@ class Checker:
 
     def stale(self, eid, nightly):
         cached = self.store.get(eid, nightly)
-        return cached is None or self.clock() - cached["fetched"] > RECHECK_AFTER
+        if cached is None:
+            return True
+        age = self.clock() - cached["fetched"]
+        return age > (RETRY_FAILED_AFTER if self.failed(cached) else RECHECK_AFTER)
+
+    @staticmethod
+    def failed(cached):
+        """A check that went wrong (not a retired or manual-download entry, which have no
+        release to find)."""
+        err = cached["error"] if cached else ""
+        return bool(cached and not cached["rel"] and err
+                    and not err.startswith(("No longer available", "Manual download")))
+
+    def retry_failed(self, pairs):
+        """Check again, now, every (entry, [nightly flags]) whose last check failed (e.g.
+        after a GitHub token was saved)."""
+        n = 0
+        for entry, channels in pairs:
+            for nightly in channels:
+                if self.failed(self.store.get(entry.id, nightly)):
+                    self.check(entry, nightly)
+                    n += 1
+        return n
 
     def check(self, entry, nightly):
         """Check an entry's channel in the background (unless it's being checked already)."""
