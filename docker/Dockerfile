@@ -13,6 +13,9 @@ COPY requirements.txt /web/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore -r /web/requirements.txt
 
 COPY src/ /web/src/
+# Not Emu Tracker's /app: Python looks in the current folder first, and /app/emutracker.py
+# (its launch file) would hide the emutracker package in /app/src.
+WORKDIR /web
 COPY docker/entrypoint.sh /usr/local/bin/web-entrypoint.sh
 RUN chmod 755 /usr/local/bin/web-entrypoint.sh
 
