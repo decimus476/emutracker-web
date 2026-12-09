@@ -19,6 +19,8 @@ A tile's status, first match wins:
 
 from __future__ import annotations
 
+import json
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -198,17 +200,69 @@ class Board:
     busy: bool
 
 
+def _words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+# Nicknames people search with that aren't the list's own codes (system code -> more words)
+NICKNAMES = {"ps1": ["psx"], "gcn": ["gc"], "pce": ["tg16"], "snes": ["sfc"], "nes": ["fc"],
+             "md": ["gen"], "vita": ["psv", "psvita"]}
+_codes = {"seen": None, "by_name": {}}
+
+
+def system_codes():
+    """{system name: [its short code and nicknames]}, from the emulator list's "systems" table
+    (the online copy when there is one, else the list Emu Tracker came with)."""
+    files = [T.app_dirs()[1] / "definitions.json", T.builtin_definitions_path()]
+    seen = []
+    for f in files:
+        try:
+            seen.append((str(f), f.stat().st_mtime))
+        except OSError:
+            pass
+    if seen != _codes["seen"]:
+        by_name = {}
+        for f in reversed(files):                # the online copy last: its codes win
+            try:
+                table = json.loads(f.read_text(encoding="utf-8")).get("systems") or {}
+            except (OSError, ValueError, AttributeError):
+                continue
+            for code, name in table.items() if isinstance(table, dict) else ():
+                if isinstance(code, str) and isinstance(name, str):
+                    by_name[name] = [code] + NICKNAMES.get(code, [])
+        _codes.update(seen=seen, by_name=by_name)
+    return _codes["by_name"]
+
+
+def matches(entry, query) -> bool:
+    """Search: every word typed starts a word of the entry's name, systems or description, or
+    is one of its systems' short codes in full (ps2, n64, gba... and a few nicknames: psx,
+    gc...), and a number is a whole number there - so "playstation 2" finds PlayStation 2 emulators, not every one
+    with PlayStation and an Atari 2600 or a CPS-2."""
+    have = _words(entry.search_text())
+    codes = system_codes()
+    whole = set(have)                    # words that must be typed in full: numbers and codes
+    for name in entry.cfg.get("systems") or []:
+        for code in codes.get(name, ()):
+            whole.update(_words(code))
+    for w in _words(query):
+        if w in whole:
+            continue
+        if w.isdigit() or not any(h.startswith(w) for h in have):
+            return False
+    return True
+
+
 def board(backend, checker, icons, downloads, kind, query="", filt="all") -> Board:
     pairs = backend.followed_entries(kind)
     tiles = [make_tile(backend, checker, icons, downloads, e, chans) for e, chans in pairs]
     counts = {"all": len(tiles), "updates": sum(t.update_waiting for t in tiles),
               "quiet": sum(t.quiet for t in tiles), "failed": sum(t.problem for t in tiles)}
     filt = filt if filt in FILTERS else "all"
-    words = query.lower().split()
     shown = [t for t in tiles
              if (filt == "all" or (filt == "updates" and t.update_waiting)
                  or (filt == "quiet" and t.quiet) or (filt == "failed" and t.problem))
-             and all(w in t.entry.search_text() for w in words)]
+             and matches(t.entry, query)]
     busy = (checker.any_busy() or icons.busy() or downloads.any_active()
             or any(t.status == "checking" for t in tiles))      # a tile waiting for its result
     return Board(kind, tiles, shown, counts, query, filt, busy)

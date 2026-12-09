@@ -126,7 +126,7 @@
     </section>
   </div>
 
-  <div class="savebar">
+  <div class="savebar" data-savebar{% if choices.errors %} data-keep{% elif saved == "settings" %} data-just-saved{% endif %}>
     <span class="savebar-note" data-save-note aria-live="polite">{% if saved == "settings" %}Saved.{% elif choices.errors %}Not saved: see above.{% else %}Schedule and theme are saved with Save.{% endif %}</span>
     <button type="reset" form="settings-form" class="btn btn-quiet">Discard changes</button>
     <button type="submit" form="settings-form" class="btn btn-go">Save</button>

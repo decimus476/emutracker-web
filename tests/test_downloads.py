@@ -331,7 +331,7 @@ class DownloadTest(unittest.TestCase):
         tile = self.client.get("/", headers=BOARD).text
         self.assertIn(">Failed<", tile)
         self.assertIn(f'action="/jobs/{job.id}/resume"', tile)
-        self.assertIn("Failed <span id=\"count-failed\" class=\"count\">(1)</span>", self.client.get("/").text)
+        self.assertIn("Failed <span id=\"count-failed\" class=\"count\">1</span>", self.client.get("/").text)
         status = json.loads((self.data / "emulators" / "source_status.json").read_text())
         self.assertEqual(status["emulator:PCSX2:stable"]["fails"], 1)
         self.fake.fail = None

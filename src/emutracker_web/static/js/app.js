@@ -174,12 +174,34 @@
     if (page) setUpNotes(page);
   });
 
+  // ---- The save bar (Follow, Settings): shown only while there's something to save ----
+  // It stays when the page has errors, or (Follow) has never been saved (data-keep); after
+  // a save it says "Saved." for a moment. Without scripts it's always there.
+  var SAVED_FOR = 4000;
+  function savebar(form) {
+    var bar = document.querySelector("[data-savebar]");
+    if (!bar) return { changed: function () {}, reset: function () {} };
+    var keep = bar.hasAttribute("data-keep"), timer = null;
+    function show(on) {
+      clearTimeout(timer);
+      bar.hidden = !(on || keep);
+    }
+    if (bar.hasAttribute("data-just-saved")) {
+      show(true);
+      timer = setTimeout(function () { bar.hidden = !keep; }, SAVED_FOR);
+    } else {
+      show(false);
+    }
+    return { changed: function () { show(true); }, reset: function () { show(false); } };
+  }
+
   // ---- The Follow page ----
   // The Emulators / Launchers / Tools tables are all in the one form: the tabs only show one,
   // so ticks on another tab are kept until Save (without scripts, the tabs are links).
   function setUpFollow(form) {
     var note = form.querySelector("[data-save-note]");
     var first = note.textContent;
+    var bar = savebar(form);
 
     function showKind(kind) {
       form.querySelectorAll("[data-follow-tab]").forEach(function (t) {
@@ -272,9 +294,12 @@
       count();
       note.textContent = "You have unsaved changes.";
       form.setAttribute("data-dirty", "");
+      bar.changed();
     });
     form.addEventListener("reset", function () {
-      setTimeout(function () { count(); note.textContent = first; form.removeAttribute("data-dirty"); }, 0);
+      setTimeout(function () {
+        count(); note.textContent = first; form.removeAttribute("data-dirty"); bar.reset();
+      }, 0);
     });
   }
 
@@ -318,11 +343,14 @@
     var note = document.querySelector("[data-save-note]");
     if (!form || !note) return;
     var first = note.textContent;
+    var bar = savebar(form);
     document.addEventListener("change", function (e) {
-      if (e.target.form === form) note.textContent = "You have unsaved changes.";
+      if (e.target.form !== form) return;
+      note.textContent = "You have unsaved changes.";
+      bar.changed();
     });
     form.addEventListener("reset", function () {
-      setTimeout(function () { note.textContent = first; }, 0);
+      setTimeout(function () { note.textContent = first; bar.reset(); }, 0);
     });
   });
 })();

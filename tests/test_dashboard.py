@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 
 from emutracker import tracker as T
 from emutracker_web import icons as icons_mod
-from emutracker_web import notes
+from emutracker_web import dashboard, notes
+from emutracker_web.entry import Entry
 from emutracker_web.app import create_app
 from emutracker_web.releases import RECHECK_AFTER
 from emutracker_web.settings import Settings
@@ -233,7 +234,7 @@ class DashboardTest(CollectionCase):
         self.assertIn(">Failed<", t)
         self.assertIn("timed out", t)
         self.assertIn('action="/check/emulator/pcsx2"', t)
-        self.assertIn("Failed <span id=\"count-failed\" class=\"count\">(1)</span>",
+        self.assertIn("Failed <span id=\"count-failed\" class=\"count\">1</span>",
                       self.client.get("/").text)
         # Retry: checks again at once (no waiting for the six hours)
         self.fetch.answers.pop(("PCSX2", False))
@@ -305,6 +306,33 @@ class DashboardTest(CollectionCase):
         self.assertIn(">CUSTOM<", t)
 
     # -- search and filters --
+    def test_search_words(self):
+        """Each word typed starts a word of the entry; numbers are whole numbers (found by the
+        maintainer: "playstation 2" showed ares, BizHawk and Provenance - PlayStation 1 and an
+        Atari 2600 - besides PCSX2)."""
+        emulators = [Entry("emulator", k, c) for k, c in T.table_for("emulator").items()]
+
+        def found(q):
+            return {e.key for e in emulators if dashboard.matches(e, q)}
+        self.assertEqual(found("playstation 2"), {"pcsx2"})
+        self.assertEqual(found("PlayStation  2"), {"pcsx2"})          # case and spaces don't matter
+        self.assertIn("ares", found("playstation"))
+        self.assertIn("stella", found("atari 2600"))
+        self.assertNotIn("stella", found("atari 26"))                  # a number is a whole number
+        self.assertEqual(found("dolphin wii"), {"dolphin"})            # name and system together
+        self.assertIn("duckstation", found("duck"))
+        self.assertNotIn("duckstation", found("station"))              # words are matched from the start
+        self.assertEqual(found(""), {e.key for e in emulators})
+        # the list's system codes, typed in full, and a few nicknames
+        self.assertEqual(found("ps2"), {"pcsx2"})
+        self.assertEqual(found("psx"), found("ps1"))
+        self.assertIn("duckstation", found("ps1"))
+        self.assertIn("project64", found("n64"))
+        self.assertEqual(found("gc"), {"dolphin"})
+        self.assertNotIn("hades", found("gb"))                         # a code isn't a prefix: gb isn't gba
+        self.assertIn("hades", found("gba"))
+        self.assertEqual(found("ps2 pcsx"), {"pcsx2"})
+
     def test_search_and_filters(self):
         self.have("pcsx2", stable={"Windows/old.7z": "v1.0"})                   # update waiting
         self.have("dolphin", stable={"Windows/app-v2.0-windows-x64.7z": "v2.0"})  # up to date
@@ -316,7 +344,7 @@ class DashboardTest(CollectionCase):
         html = self.board(filter="updates")
         self.assertIn("PCSX2", html)
         self.assertNotIn("Dolphin", html)
-        self.assertIn('id="count-updates" class="count" hx-swap-oob="true">(1)', html)
+        self.assertIn('id="count-updates" class="count" hx-swap-oob="true">1</span>', html)
         self.assertIn('Nothing here matches "zzz"', self.board(q="zzz"))
         html = self.board(q='<b onclick="x">')               # what you type comes back as text
         self.assertNotIn("<b onclick", html)

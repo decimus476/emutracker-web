@@ -136,7 +136,7 @@
       </aside>
     </div>
 
-    <div class="savebar">
+    <div class="savebar" data-savebar{% if choices.errors or not saved_before %} data-keep{% elif saved %} data-just-saved{% endif %}>
       <span class="savebar-note" data-save-note aria-live="polite">{% if saved %}Saved. Update all and the downloads use these choices.{% elif choices.errors %}Not saved: see above.{% else %}Changes take effect when you save.{% endif %}</span>
       <button type="reset" class="btn btn-quiet">Discard changes</button>
       <button type="submit" class="btn btn-go">Save</button>

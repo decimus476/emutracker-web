@@ -91,7 +91,9 @@ class SettingsTest(unittest.TestCase):
         saved = json.loads(self.webui.read_text())
         self.assertEqual(saved["schedule"], {"on": True, "time": "03:30", "trim": True})
         self.assertEqual(saved["theme"], "dark")
+        self.assertIn('<div class="savebar" data-savebar>', self.client.get("/settings").text)   # hidden until a change
         page = self.client.get("/settings?saved=settings").text
+        self.assertIn('<div class="savebar" data-savebar data-just-saved>', page)
         self.assertIn('class="theme-dark"', page)
         self.assertIn("Next run: tomorrow at 03:30.", page)
         self.assertIn("Saved.", page)

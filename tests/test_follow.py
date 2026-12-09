@@ -121,6 +121,10 @@ class FollowTest(unittest.TestCase):
         self.wait()
         self.assertEqual(self.fetched, [])
 
+    def test_savebar_stays_until_saved_once(self):
+        # never saved: Save means something even without a change, so the bar stays
+        self.assertIn('<div class="savebar" data-savebar data-keep>', self.client.get("/follow").text)
+
     def test_long_system_lists(self):
         html = self.client.get("/follow").text
         ares = self.row(html, "emulator", "ares")
@@ -195,6 +199,8 @@ class FollowTest(unittest.TestCase):
                          (["Windows", "Linux"], ["appimage", "archive"], ["x64"], "hoard_lite", 5))
         html = self.client.get("/follow?kind=tool&saved=1").text
         self.assertIn("Saved.", html)
+        self.assertIn('<div class="savebar" data-savebar data-just-saved>', html)   # then it hides
+        self.assertIn('<div class="savebar" data-savebar>', self.client.get("/follow").text)
         self.assertNotIn("Until you save", html)
         self.assertNotIn("checked", self.row(html, "emulator", "pcsx2"))   # on disk, not followed now
         self.assertIn('value="both" selected', self.row(html, "emulator", "dolphin"))
