@@ -10,7 +10,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/decimus476/emutracker-web/issues</Support>
   <Project>https://github.com/decimus476/emutracker-web</Project>
-  <Overview>Emu Tracker in the browser. Downloads emulators, launchers and tools from their official release pages, keeps them up to date and archives old versions. Choose what to follow, see what's new, download, read release notes and run a daily schedule from any browser, your phone too. Sign in with the user name and password set here. To reach it from outside your home network, use a VPN or a reverse proxy with HTTPS (see the project's README).</Overview>
+  <Overview>Emu Tracker in the browser. Downloads the newest releases of emulators, launchers and tools from their official release pages as they come out, and keeps an archive of the older ones. It collects the download files; it doesn't install or update the programs themselves. Choose what to follow, see what's new, download, read release notes and run a daily schedule from any browser, your phone too. Sign in with the user name and password set here. To reach it from outside your home network, use a VPN or a reverse proxy with HTTPS (see the project's README).</Overview>
   <Category>Downloaders: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8476]/</WebUI>
   <Icon>https://raw.githubusercontent.com/decimus476/emutracker/main/assets/icons/256x256/emutracker.png</Icon>

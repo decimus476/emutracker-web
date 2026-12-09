@@ -1,8 +1,9 @@
-# CLAUDE.md – notes for working on emutracker-web
+# CLAUDE.md: notes for working on emutracker-web
 
 emutracker-web is the web version of the Emu Tracker desktop app, for a Docker / Podman container
-on a home server or NAS. It downloads emulators, launchers and tools from their official release
-pages, keeps them up to date and archives old versions, in the browser.
+on a home server or NAS. It downloads the newest releases of emulators, launchers and tools from
+their official release pages and archives old versions, in the browser. It collects the download
+files; it doesn't install or update the programs themselves.
 
 **Plan:** `docs/roadmap.md` holds every agreed decision, the approved design and the build steps.
 Read it before starting work, and tick items off there as they land.

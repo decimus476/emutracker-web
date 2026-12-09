@@ -1,10 +1,11 @@
 # Emu Tracker web
 
 Emu Tracker in the browser, for Docker / Podman on a home server or NAS (Unraid, Synology,
-TrueNAS, QNAP, any Linux server). It downloads emulators, launchers and tools from their
-official release pages, keeps them up to date and archives old versions, like the
-[Emu Tracker](https://github.com/decimus476/emutracker) desktop app, which it is built on. No VNC
-or remote desktop: a normal web page, on your phone too.
+TrueNAS, QNAP, any Linux server). It downloads the newest releases of emulators, launchers and
+tools from their official release pages as they come out, and keeps an archive of the older
+ones, like the [Emu Tracker](https://github.com/decimus476/emutracker) desktop app, which it is
+built on. It collects the download files: it doesn't install or update the programs themselves.
+No VNC or remote desktop: a normal web page, on your phone too.
 
 - **Follow** the emulators, launchers and tools you want, with the operating systems, Linux
   package types and CPU types you need: stable releases, nightly builds or both.
@@ -79,7 +80,7 @@ docker run -d --name emutracker-web -p 8476:8476 \
 2. **Follow** (top bar): tick what you want, choose the operating systems and the rest, and
    save. A collection that already has files is followed as it is until you save.
 3. On the **Emulators**, **Launchers** and **Tools** tabs, **Download all** gets what you follow;
-   **Update all** later brings it up to date.
+   **Update all** later downloads their new releases.
 4. **Settings**: add a GitHub token if you follow a lot (GitHub's limit of 60 checks an hour is
    reached quickly), and switch the **daily schedule** on.
 

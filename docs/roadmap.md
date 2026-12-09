@@ -6,9 +6,9 @@ a decision changes. Every session working on emutracker-web should read it (CLAU
 ## What it is
 
 A web version of the Emu Tracker desktop app, for a Docker / Podman container on a home server or
-NAS (Unraid first). It runs in the browser: no VNC, no remote desktop. It downloads emulators,
-launchers and tools from their official release pages, keeps them up to date and archives old
-versions, like the app.
+NAS (Unraid first). It runs in the browser: no VNC, no remote desktop. It downloads the newest
+releases of emulators, launchers and tools from their official release pages and archives old
+versions, like the app. It collects the download files; it installs and updates nothing.
 
 - **Its own project:** this repository, its own version numbers (from 0.1.0), issues and releases.
   Licence GPL-3.0-or-later, like Emu Tracker.
@@ -149,7 +149,7 @@ Downloads.
   Emu Tracker's `add_custom_emulator` / `save_custom`), marked CUSTOM, and work like any other
   entry. **Remove** (Follow page, asks first) takes one off the list; its files stay on disk.
   No editing, as in the app: remove and add again. **Mock-up approved 2026-12-08** (the design
-  canvas, "Follow – Add your own"): styled like the web page's own windows, not the desktop
+  canvas, "Follow: Add your own"): styled like the web page's own windows, not the desktop
   dialog, and **link first**: one field ("Paste a link to the project or to a download") and
   Check; then "Found it" with the latest release and its files sorted by system, or "That's a
   download" (its system, + Add another download link, an optional version), or a problem; only
