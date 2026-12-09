@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from emutracker import tracker as T
 from emutracker_web import icons as icons_mod
+from emutracker_web import jobs as jobs_mod
 from emutracker_web.app import create_app
 from emutracker_web.settings import Settings
 
@@ -480,6 +481,66 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(s["oses"], ["Windows", "Linux"])
         self.assertEqual((s["keep_old"], s["collection"], s["old_versions"], s["cpu"], s["unpack"]),
                          (3, "hoard", "archive", ["arm64"], False))
+
+    # -- trimming and deleting keep apart from downloads --
+    def test_trim_waits_for_downloads(self):
+        self.have()
+        self.start()
+        self.checked()
+        self.fake.hold.clear()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.assertTrue(self.fake.started.wait(10))
+        r = self.client.post("/trim", headers={**ORIGIN, "HX-Request": "true"})
+        self.assertEqual(r.status_code, 409)                 # not while a download runs
+        with self.assertRaises(jobs_mod.Busy):
+            with self.app.state.downloads.hold():
+                pass
+        self.fake.hold.set()
+        self.wait()
+        self.assertTrue(self.app.state.downloads.wait_idle(5, step=0.01))
+
+    def test_download_started_during_a_trim_waits_for_it(self):
+        folder = self.have()
+        self.start()
+        self.checked()
+        downloads = self.app.state.downloads
+        with downloads.hold():
+            self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+            job = self.jobs()[0]
+            self.wait_for(lambda: job.state == "waiting")
+            self.assertEqual(job.detail, jobs_mod.WAITING_TRIM)
+            self.assertEqual(self.fake.calls, [])            # nothing downloaded meanwhile
+            self.assertIsNone(downloads.busy_since)          # not the "another copy" banner
+        self.wait_for(lambda: job.state == "updated")
+        self.assertEqual((folder / "Windows" / "app-v2.0-windows-x64.7z").read_bytes(), DATA)
+
+    def test_no_delete_during_a_trim(self):
+        folder = self.have()
+        self.start()
+        with self.app.state.downloads.hold():
+            r = self.client.post("/files/emulator/pcsx2/delete", data={"path": "Windows/app-v1.0-windows-x64.7z"},
+                                 headers={**ORIGIN, "HX-Request": "true"})
+            self.assertIn("Old versions are being trimmed", r.text)
+            self.assertTrue((folder / "Windows" / "app-v1.0-windows-x64.7z").exists())
+            with self.assertRaises(jobs_mod.Busy):          # and the other way round
+                with self.app.state.downloads.deleting("emulator:pcsx2"):
+                    pass
+
+    def test_download_queued_during_a_delete_starts_afterwards(self):
+        self.have()
+        self.start()
+        self.checked()
+        downloads = self.app.state.downloads
+        entry = self.app.state.backend.entry("emulator", "pcsx2")
+        with downloads.deleting(entry.id):
+            with self.assertRaises(jobs_mod.Busy):         # no trim meanwhile
+                with downloads.hold():
+                    pass
+            self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+            time.sleep(0.2)
+            self.assertEqual(self.fake.calls, [])            # waits for the delete
+        self.wait()
+        self.assertEqual(self.jobs()[0].state, "updated", self.jobs()[0].detail)
 
 
 if __name__ == "__main__":

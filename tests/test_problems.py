@@ -5,6 +5,8 @@ GitHub's hourly limit."""
 import _env  # noqa: F401  (first: paths and throwaway folders)
 
 import os
+import subprocess
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -57,6 +59,25 @@ class BannersTest(unittest.TestCase):
     def test_busy(self):
         self.downloads.busy_since = NOW - 5
         self.assertEqual(self.kinds(), ["busy"])
+
+    def test_busy_while_another_program_holds_the_lock(self):
+        root = T.emulators_folder(self.data)
+        root.mkdir()
+        lock = root / T.LOCK_FILE
+        holder = subprocess.Popen(
+            [sys.executable, "-c", "import fcntl, sys, time\n"
+             "f = open(sys.argv[1], 'a+'); fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True)\n"
+             "sys.stdin.read()", str(lock)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.stdin.close)
+        self.assertEqual(holder.stdout.readline().strip(), "held")
+        self.assertEqual(self.kinds(), ["busy"])
+        holder.stdin.close()
+        holder.wait(10)
+        self.assertEqual(self.kinds(), [])
+        with T.COLLECTION_LOCK.hold(root):            # this program's own lock isn't "another copy"
+            self.assertEqual(self.kinds(), [])
 
     def test_hourly_limit(self):
         self.store.put("emulator:pcsx2", False, None, f"{T.RATE_LIMITED} - GitHub's limit of 60 checks")

@@ -3,6 +3,7 @@
 
 import _env  # noqa: F401  (first: paths and throwaway folders)
 
+import dataclasses
 import json
 import os
 import re
@@ -75,6 +76,8 @@ class SettingsTest(unittest.TestCase):
         with self.assertRaises(SettingsError) as e:
             from_env({**base, "EMUTRACKER_WEB_TRUSTED_PROXIES": "my-proxy"})
         self.assertIn("my-proxy", str(e.exception))
+        with self.assertRaisesRegex(SettingsError, "isn't allowed"):
+            from_env({**base, "EMUTRACKER_WEB_TRUSTED_PROXIES": "10.0.0.0/8, *"})
 
     def test_main_exits_2_without_password(self):
         from emutracker_web.__main__ import main
@@ -175,6 +178,19 @@ class SessionTest(unittest.TestCase):
         client2 = TestClient(app2, follow_redirects=False)
         client2.cookies.set(COOKIE, token)
         self.assertEqual(client2.get("/").status_code, 200)
+
+    def test_new_password_or_user_ends_every_session(self):
+        client, app, clock, settings = make()
+        sign_in(client)
+        token = client.cookies.get(COOKIE)
+        for changed in (dataclasses.replace(settings, password=settings.password + "-new"),
+                        dataclasses.replace(settings, user="someone")):
+            app2 = create_app(changed, clock=clock)
+            client2 = TestClient(app2, follow_redirects=False)
+            client2.cookies.set(COOKIE, token)
+            self.assertEqual(client2.get("/").status_code, 303, changed)
+            self.assertEqual(json.loads((settings.web_dir / "sessions.json").read_text())["sessions"], {})
+        self.assertNotIn(settings.password, (settings.web_dir / "sessions.json").read_text())
 
     def test_file_is_private_and_holds_no_secret(self):
         client, app, clock, settings = make()

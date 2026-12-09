@@ -23,7 +23,7 @@ versions, like the app. It collects the download files; it installs and updates 
   `_icon_urls` and `_get`, the release-notes clean-up `notes_markdown`) were copied here and
   adapted, so the desktop app didn't have to change. Emu Tracker's CLAUDE.md lists them; when
   they change there, change them here.
-- **Scope:** the same as Emu Tracker - an archival tool only. No BIOS, firmware, ROM handling or
+- **Scope:** the same as Emu Tracker: an archival tool only. No BIOS, firmware, ROM handling or
   emulator setup.
 
 ## Who it's for
@@ -61,7 +61,7 @@ accounts. Reaching it from outside the home is left to the owner's VPN or revers
   (the desktop app's). What you follow and each entry's channel are one setting:
   `"follow": {"emulator:dolphin": "both", "tool:retool": "stable", ...}` (stable / nightly /
   both). **Until it's saved** (the Follow page, step 4), the dashboard follows what's already in
-  the collection, with the channels found there - so an existing collection shows up at once.
+  the collection, with the channels found there, so an existing collection shows up at once.
 - **Release checks:** in the background, four at a time, for what you follow. A result older
   than 6 hours is checked again when it's shown; **Check now** checks everything at once, and
   **Retry** one entry. Results are kept in `/config/web/releases.json` (and whether a project is
@@ -122,7 +122,10 @@ Downloads.
     link to the project page, the release notes (Stable / Nightly tabs when following both).
   - **Files** opens a window like Notes (changed from a side panel on 2026-12-08): where the files are in the collection (`emulators/PCSX2`), and
     each current and archived file with Download (to this computer). No network path or Copy
-    path (decided 2026-12-08: the owner knows where the share is). **Delete** per file (red
+    path (decided 2026-12-08: the owner knows where the share is). On Unraid it also shows
+    where that folder is on the server ("On the server: /mnt/user/..."), read from the
+    container's mounts (`prefs.server_paths`): a path on the server itself, not a share's
+    network address. **Delete** per file (red
     outline) and **Delete all files** (bottom left; Close on the right), both asking first
     (added 2026-12-09, with Emu Tracker 1.9.0's `T.delete_file` / `T.delete_all`): in a Normal
     collection deleted files stay deleted, and Download / Download all bring them back; in a

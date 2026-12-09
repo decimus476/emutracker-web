@@ -9,6 +9,11 @@ the collection lock, so the command line (or the desktop app) never works on it 
 time. A job that finds the lock taken waits ("waiting") and tries again every BUSY_RETRY
 seconds; the dashboard shows a banner meanwhile (`busy_since`).
 
+That lock only keeps other programs out: inside this server, `hold` keeps trimming apart
+from downloads (a trim starts only when no download is queued, running or waiting, and a
+job that starts during a trim waits for it), and `deleting` keeps deleting an entry's files
+by hand apart from its downloads and from a trim.
+
 `Downloads._job`, `_remap` and `progress_class` are copied from Emu Tracker's desktop app
 (src/emutracker/app/worker.py, Worker._job / _remap, and app/bridge.py, make_progress_cls):
 keep them in step with the originals. Instead of Qt signals they update the job's record,
@@ -17,6 +22,7 @@ which the page reads (`version` goes up with every change, for the live updates)
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import threading
 import time
@@ -40,6 +46,17 @@ STATES = {"queued": "Queued", "running": "Downloading", "updated": "Done", "up t
           "waiting": "Waiting"}
 WAITING = ("Waiting: another copy of Emu Tracker (the desktop app or the command line) is "
            "working on the collection. It starts when that has finished.")
+WAITING_TRIM = "Waiting: old versions are being trimmed. It starts when that has finished."
+DOWNLOADING = ("queued", "running", "waiting")   # what a trim waits for (paused jobs don't run)
+
+
+class Busy(Exception):
+    """A trim or a delete can't start now: why = "downloading" (a download of that entry, or
+    for a trim any download) or "tidying" (a trim or a delete by hand is going on)."""
+
+    def __init__(self, why):
+        super().__init__(why)
+        self.why = why
 
 
 class JobCancelled(Exception):
@@ -97,6 +114,9 @@ class Downloads:
         self.log_ready = False
         self.busy_since = None           # when a job last found the collection busy (None: not now)
         self.retry_after = BUSY_RETRY
+        self.held = ""                   # "trim" while old versions are trimmed: jobs wait
+        self.parked = []                 # ids of the jobs waiting for that
+        self.tidying = threading.Lock()  # a trim or a delete by hand: one at a time
 
     # -- reading --
     def changed(self):
@@ -115,6 +135,63 @@ class Downloads:
     def any_active(self):
         with self.lock:
             return any(j.active for j in self.jobs.values())
+
+    def downloading(self):
+        """True while a job is queued, downloading or waiting to start (paused ones don't count)."""
+        with self.lock:
+            return any(j.state in DOWNLOADING for j in self.jobs.values())
+
+    def wait_idle(self, timeout, step=1.0):
+        """Until no job is queued, downloading or waiting; False if that took over `timeout`."""
+        end = time.monotonic() + timeout
+        while self.downloading():
+            if time.monotonic() > end:
+                return False
+            time.sleep(step)
+        return True
+
+    @contextlib.contextmanager
+    def hold(self, why="trim"):
+        """Trimming: only when nothing downloads (else Busy), and jobs that start meanwhile
+        wait until it has finished."""
+        if not self.tidying.acquire(blocking=False):
+            raise Busy("tidying")
+        try:
+            with self.lock:
+                if self.downloading():
+                    raise Busy("downloading")
+                self.held = why
+                self.version += 1
+            try:
+                yield
+            finally:
+                with self.lock:
+                    self.held, parked, self.parked = "", self.parked, []
+                    self.version += 1
+                for job_id in parked:
+                    self._try_again(job_id)
+        finally:
+            self.tidying.release()
+
+    @contextlib.contextmanager
+    def deleting(self, eid):
+        """Deleting an entry's files by hand: not while it downloads (Busy("downloading")) or a
+        trim runs (Busy("tidying")). A download of it queued meanwhile starts afterwards."""
+        if not self.tidying.acquire(blocking=False):
+            raise Busy("tidying")
+        try:
+            with self.lock:
+                entry_lock = self.entry_locks.setdefault(eid, threading.Lock())
+            if not entry_lock.acquire(blocking=False):
+                raise Busy("downloading")
+            try:
+                if self.active_for(eid):
+                    raise Busy("downloading")
+                yield
+            finally:
+                entry_lock.release()
+        finally:
+            self.tidying.release()
 
     def active_for(self, eid):
         """True while a job of this entry (any channel) is queued, downloading or paused."""
@@ -224,7 +301,7 @@ class Downloads:
             self.version += 1
         if state not in ("queued", "running"):
             self.activity.add(f"{job.title}: {STATES.get(state, state).lower()}"
-                              + (f" - {detail}" if detail else ""))
+                              + (f", {detail}" if detail else ""))
 
     def _prepare(self, root):
         """Before the first download: Emu Tracker's settings for this run, its log in the
@@ -255,8 +332,13 @@ class Downloads:
                 self._set(job, "paused" if self.flags.pop(job_id) == "pause" else "cancelled", "")
                 self._settle_busy()
                 return
-            was_waiting = job.state == "waiting"
+            was_waiting = job.state == "waiting" and job.detail == WAITING     # for the collection
             with self.lock:
+                if self.held:                    # old versions are being trimmed: start afterwards
+                    job.state, job.detail = "waiting", WAITING_TRIM
+                    self.parked.append(job_id)
+                    self.version += 1
+                    return
                 job.state, job.detail = "running", ""
                 self.version += 1
             root, status, err = self.backend.root, "failed", ""
@@ -319,7 +401,7 @@ class Downloads:
                         self.busy_since = time.time()
                     self.version += 1
                 if not was_waiting:
-                    self.activity.add(f"{job.title}: waiting - another copy of Emu Tracker is "
+                    self.activity.add(f"{job.title}: waiting, another copy of Emu Tracker is "
                                       f"working on the collection")
                 timer = threading.Timer(self.retry_after, self._try_again, (job_id,))
                 timer.daemon = True
@@ -333,7 +415,7 @@ class Downloads:
                 with self.status_lock:
                     T.record_status(root, entry.cfg, nightly, status, err)
             if status == "failed" and not err:
-                err = "a download failed - see the activity log"
+                err = "a download failed (see the activity log)"
             self._set(job, status, err)
             self.backend.on_disk(fresh=True)
             self.backend.measure()

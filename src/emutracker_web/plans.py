@@ -16,6 +16,7 @@ channels_for, download_estimate):
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 
 from emutracker import tracker as T
@@ -49,13 +50,19 @@ def all_marker(settings):
     return ondisk.ALL_WITH_EXTRAS if settings["collection"] == "hoard" else ondisk.ALL_FILES
 
 
+CHOICES_LOCK = threading.RLock()     # T.SETTINGS is shared: one thread sets and uses it at a time
+
+
 def apply_choices(settings):
     """Emu Tracker's own settings for the choices that decide which files are wanted: CPU
     types, and in a data hoard the extra files (source code, debug symbols, RetroArch
-    cores...). Set before picking files and before each download, always from webui.json."""
+    cores...). Set before picking files and before each download, always from webui.json.
+    Pages, checks and downloads run in threads of their own: hold CHOICES_LOCK while setting
+    and using them (wanted_names does)."""
     hoard = settings["collection"] == "hoard"
-    T.SETTINGS.update(cpu=list(settings["cpu"]), extras=list(T.EXTRA_TYPES) if hoard else [],
-                      retroarch_cores=hoard)
+    with CHOICES_LOCK:
+        T.SETTINGS.update(cpu=list(settings["cpu"]), extras=list(T.EXTRA_TYPES) if hoard else [],
+                          retroarch_cores=hoard)
 
 
 def wanted_names(rel, settings, extras=False):
@@ -63,8 +70,9 @@ def wanted_names(rel, settings, extras=False):
     its OSes, Linux formats and CPU types, by the command line's rules (T.choose_files: a
     system with no build for your CPU types gets the builds it has). Extras only with
     extras=True (data hoard)."""
-    apply_choices(dict(settings, collection="hoard" if extras else "normal"))
-    why, _, _ = T.choose_files(rel.assets, list(settings["oses"]), list(settings["formats"]))
+    with CHOICES_LOCK:                   # another thread could change them in between
+        apply_choices(dict(settings, collection="hoard" if extras else "normal"))
+        why, _, _ = T.choose_files(rel.assets, list(settings["oses"]), list(settings["formats"]))
     return {a.name for a in rel.assets if not why.get(id(a))}
 
 

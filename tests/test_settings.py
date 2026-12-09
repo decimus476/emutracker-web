@@ -354,6 +354,13 @@ class ScheduleTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TZ": ""}):
             self.assertEqual(schedule_mod.zone()[1], "UTC")
 
+    def test_online_list_daily_without_the_schedule(self):
+        with mock.patch.object(T, "check_online") as online:
+            self.sched.refresh_list()                  # the loop does this every tick
+        online.assert_called_once_with()
+        with mock.patch.object(T, "check_online", side_effect=OSError("offline")):
+            self.sched.refresh_list()                  # a failure never stops the loop
+
     def test_run_then_trim(self):
         arch = T.emulators_folder(self.backend.settings.data_dir) / "PCSX2" / "_archive"
         arch.mkdir(parents=True)

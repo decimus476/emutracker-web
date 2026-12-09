@@ -4,6 +4,8 @@
 Sessions live in <config>/web/sessions.json (readable by the owner only), so a restart doesn't
 sign anyone out and "Sign out on all devices" can clear them. The file holds a SHA-256 of each
 session's secret, never the secret itself: someone who reads the file can't sign in with it.
+It also keeps a slow, salted hash of the user name and password the sessions were made with:
+when either changes (a new EMUTRACKER_WEB_PASSWORD, then a restart), every session ends.
 """
 
 import hashlib
@@ -22,6 +24,7 @@ TRIES = 5                  # wrong passwords before a lock-out
 FIRST_LOCK = 60            # the first lock-out: 1 minute
 LATER_LOCK = 15 * 60       # each one after that: 15 minutes
 FORGET_AFTER = 24 * 3600   # an address with no wrong tries for a day starts afresh
+HASH_ROUNDS = 200_000      # the sign-in hash in sessions.json: slow to guess from (tests lower it)
 
 
 def password_ok(settings, user: str, password: str) -> bool:
@@ -35,17 +38,35 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _sign_in_hash(user: str, password: str, salt: str) -> str:
+    """Who may sign in, as a hash nobody can easily turn back into the password."""
+    return hashlib.pbkdf2_hmac("sha256", f"{user}\0{password}".encode(), bytes.fromhex(salt),
+                               HASH_ROUNDS).hex()
+
+
 class SessionStore:
-    def __init__(self, path: Path, clock):
+    def __init__(self, path: Path, clock, user: str = "", password: str = ""):
         self.path = path
         self.clock = clock
         self._lock = threading.Lock()
+        self._salt, self._made_for = "", ""
         self._sessions = self._load()
+        if password:                 # with sign-in on: the sessions were made for these?
+            if not self._salt or not hmac.compare_digest(
+                    _sign_in_hash(user, password, self._salt), self._made_for):
+                had = bool(self._sessions)
+                self._salt = secrets.token_hex(16)
+                self._made_for = _sign_in_hash(user, password, self._salt)
+                self._sessions = {}
+                if had or self.path.exists():
+                    self._save()
 
     def _load(self) -> dict:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             sessions = data.get("sessions", {})
+            made = data.get("made_for") or {}
+            self._salt, self._made_for = str(made.get("salt", "")), str(made.get("hash", ""))
             return sessions if isinstance(sessions, dict) else {}
         except (OSError, ValueError, AttributeError):
             return {}   # missing or damaged: everyone signs in again, nothing worse
@@ -53,7 +74,10 @@ class SessionStore:
     def _save(self) -> None:
         now = self.clock()
         self._sessions = {k: v for k, v in self._sessions.items() if v.get("expires", 0) > now}
-        write_safely(self.path, json.dumps({"sessions": self._sessions}, indent=1), mode=0o600)
+        data = {"sessions": self._sessions}
+        if self._salt:
+            data["made_for"] = {"salt": self._salt, "hash": self._made_for}
+        write_safely(self.path, json.dumps(data, indent=1), mode=0o600)
 
     def create(self, user: str, remember: bool) -> str:
         """A new session; returns the secret for the cookie."""

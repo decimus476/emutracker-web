@@ -28,7 +28,6 @@ class Listing:
     current: list = field(default_factory=list)   # [(label, [StoredFile])], one per channel with files
     older: list = field(default_factory=list)     # [(version, [StoredFile])], newest first
     exists: bool = False
-    stored: object = None                         # T.stored_files' answer: .files, .size
 
     @property
     def empty(self):
@@ -49,7 +48,6 @@ def listing(entry, root, data_dir, on_server=None) -> Listing:
     if on_server and str(data_dir) in on_server and not where.startswith("/"):
         out.on_server = on_server[str(data_dir)].rstrip("/") + "/" + where
     stored = T.stored_files(folder)
-    out.stored = stored
     out.current = [(channel_label(entry, ch), files) for ch, files in stored.current]
     out.older = [(version or "unknown version", files) for version, files in stored.older]
     return out

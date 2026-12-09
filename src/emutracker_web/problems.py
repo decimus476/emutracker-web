@@ -5,7 +5,10 @@
   volume    in the container, nothing from the server is mounted at the collection folder:
             downloads would stay inside the container and be lost when it's updated
   busy      another copy of Emu Tracker (the desktop app, the command line) has the
-            collection: downloads wait (jobs.py, "waiting") and start when it's free
+            collection: downloads wait (jobs.py, "waiting") and start when it's free. Shown
+            when a download here found it busy, or when /proc/locks shows another program
+            holding the lock file (read only: taking the lock to test it could make that
+            program's next step find it busy)
   limit     GitHub's hourly limit was reached in the last hour
 
 Each has a key that changes when the problem does, so a banner you dismissed (the page
@@ -49,7 +52,27 @@ def _rate_limited_at(store, now):
     return max(times) if times else None
 
 
-def current(settings, downloads, store, now, container=None, mountinfo=None) -> list:
+def held_elsewhere(root, proc_locks="/proc/locks") -> bool:
+    """True if another program holds Emu Tracker's lock file in `root` (Linux; False when
+    that can't be told, e.g. on some network shares)."""
+    try:
+        st = os.stat(Path(root) / T.LOCK_FILE)
+        lines = Path(proc_locks).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False                              # never locked here, or not Linux
+    me = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+    for line in lines:      # "1: FLOCK  ADVISORY  WRITE 1234 08:02:5678 0 EOF" (" -> " = waiting)
+        parts = line.split()
+        if "->" in parts or len(parts) < 6:
+            continue
+        pid, where = parts[4], parts[5]
+        if where == me and pid != str(os.getpid()):
+            return True
+    return False
+
+
+def current(settings, downloads, store, now, container=None, mountinfo=None,
+            proc_locks="/proc/locks") -> list:
     data = Path(settings.data_dir)
     out = []
     if not data.is_dir():
@@ -69,11 +92,11 @@ def current(settings, downloads, store, now, container=None, mountinfo=None) -> 
                           f"inside the container and are lost when it's updated or recreated. Add a "
                           f"path for it in the container's settings.", key=f"volume:{data}"))
 
-    if downloads.busy_since is not None:
+    if downloads.busy_since is not None or held_elsewhere(T.emulators_folder(data), proc_locks):
         out.append(Banner("busy", "amber", "Another copy of Emu Tracker is working on the collection",
                           "The desktop app or the command line is updating this collection. Downloads "
                           "here wait and start when it has finished.",
-                          key=f"busy:{int(downloads.busy_since)}"))
+                          key=f"busy:{int(downloads.busy_since or 0)}"))
 
     limited = _rate_limited_at(store, now)
     if limited is not None:

@@ -23,13 +23,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from emutracker import tracker as T
 
-from . import plans
+from . import jobs, plans
 from .settings import write_safely
 
 log = logging.getLogger("emutracker_web")
 
 TICK = 30                      # seconds between looks at the clock
 CATCH_UP = 3600                # a run missed by up to this long (server restarting) still starts
+TRIM_WAIT = 6 * 3600           # a scheduled trim waits this long at most for the run's downloads
 DEFAULTS = {"on": False, "time": "04:00", "trim": False}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
@@ -126,6 +127,16 @@ class Schedule:
             except Exception:                      # never stops the schedule
                 log.exception("scheduled run")
             time.sleep(TICK)
+            self.refresh_list()
+
+    def refresh_list(self):
+        """The online emulator list, once a day (T.check_online keeps the date, shared with
+        the command line), schedule or not: a server that runs for weeks still gets new
+        entries and fixed download pages."""
+        try:
+            T.check_online()
+        except Exception as e:                     # never stops the schedule
+            log.warning("Couldn't check the online emulator list: %s", e)
 
     def run_now(self, wait=False):
         """Start a run (in the background, unless wait). False if one is going on."""
@@ -157,8 +168,12 @@ class Schedule:
             self.activity.add(f"Scheduled run: {n} entr{'y' if n == 1 else 'ies'} to update" if n else
                               "Scheduled run: everything is up to date")
             if self.settings()["trim"]:
-                self.downloads.wait(timeout=None)          # the downloads archive old versions first
-                self._trim("Scheduled run")
+                # the downloads archive old versions first (a paused one isn't waited for)
+                if self.downloads.wait_idle(TRIM_WAIT):
+                    self._trim("Scheduled run")
+                else:
+                    self.activity.add("Scheduled run: downloads are still going on, so old versions "
+                                      "weren't trimmed today")
             self._note(last_result=f"{n} entr{'y' if n == 1 else 'ies'} updated" if n else "nothing new")
         finally:
             with self.lock:
@@ -196,8 +211,12 @@ class Schedule:
             self.activity.add(f"{why}: old versions are all kept (Follow page: keep old versions = 0)")
             return
         try:
-            with T.COLLECTION_LOCK.hold(self.backend.root):
+            with self.downloads.hold("trim"), T.COLLECTION_LOCK.hold(self.backend.root):
                 versions, freed = T.trim_archives(self.backend.root, keep)
+        except jobs.Busy as e:
+            self.activity.add(f"{why}: " + ("files are being downloaded" if e.why == "downloading" else
+                                            "files are being deleted") + "; old versions weren't trimmed")
+            return
         except T.FolderBusy:
             self.activity.add(f"{why}: another copy of Emu Tracker is working on the collection; "
                               f"old versions weren't trimmed")

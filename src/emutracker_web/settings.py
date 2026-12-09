@@ -65,9 +65,12 @@ def from_env(env=None) -> Settings:
         raise SettingsError(f"EMUTRACKER_WEB_PORT must be a port number, not {port_text!r}.")
     proxies = ",".join(p.strip() for p in env.get("EMUTRACKER_WEB_TRUSTED_PROXIES", "").split(",") if p.strip())
     for p in proxies.split(",") if proxies else []:
+        if p == "*":                 # every visitor could then choose the address they seem to have
+            raise SettingsError("EMUTRACKER_WEB_TRUSTED_PROXIES: * isn't allowed: it would let anyone "
+                                "get past the sign-in lock-out. Give the proxy's address or a range "
+                                "like 172.18.0.0/16.")
         try:
-            if p != "*":
-                ipaddress.ip_network(p, strict=False)
+            ipaddress.ip_network(p, strict=False)
         except ValueError:
             raise SettingsError(f"EMUTRACKER_WEB_TRUSTED_PROXIES: {p!r} isn't an address or a range "
                                 f"like 172.18.0.0/16.") from None

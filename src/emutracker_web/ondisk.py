@@ -2,8 +2,10 @@
 # Copyright (C) 2026 The Emu Tracker authors
 """What's on disk compared with the latest release.
 
-Copied from Emu Tracker (src/emutracker/app/ondisk.py); only the import of the backend
-changed. Keep it in step with the original (CLAUDE.md, "Copied from Emu Tracker")."""
+Copied from Emu Tracker (src/emutracker/app/ondisk.py); the import of the backend changed,
+and the original's wanted_names (with its _CPU_LOCK) is left out: here "every build" is
+plans.wanted_names, by the command line's rules. Keep the rest in step with the original
+(CLAUDE.md, "Copied from Emu Tracker")."""
 from __future__ import annotations
 
 from emutracker import tracker as T  # noqa: E402
@@ -42,11 +44,6 @@ ALL_FILES = "*all*"          # queue "names" meaning: every build of the latest 
 ALL_WITH_EXTRAS = "*all+extras*"   # ... plus the extra files (data hoard mode)
 
 
-def all_file_names(rel, oses, extras=False):
-    """Every build of a release for these operating systems. extras: also the extra files
-    (source code, debug symbols, checksums...), including ones not tied to an OS."""
-    return {a.name for a in rel.assets
-            if (a.os in oses and (extras or not a.extra)) or (extras and a.extra and a.os == "Other")}
 
 
 def outdated_names(entry, rel, records, nightly):

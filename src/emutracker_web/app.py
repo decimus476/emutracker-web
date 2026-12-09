@@ -34,7 +34,7 @@ from .activity import ActivityLog, Tee
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
 from .backend import KINDS, Backend, channels_of
 from .icons import Icons
-from .jobs import Downloads
+from .jobs import Busy, Downloads
 from .releases import Checker, ReleaseStore
 
 HERE = Path(__file__).resolve().parent
@@ -61,6 +61,7 @@ TABS = [(href, title) for href, title in KINDS.values()] + [("/follow", "Follow"
 
 log = logging.getLogger("emutracker_web")
 
+TRIMMING = "Old versions are being trimmed. Try again when that has finished."
 BUSY = ("Another copy of Emu Tracker (the desktop app or the command line) is working on the "
         "collection. Try again when it has finished.")
 
@@ -97,7 +98,8 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     off and start what they need."""
     app = FastAPI(title="Emu Tracker", version=__version__, docs_url=None, redoc_url=None,
                   openapi_url=None)
-    sessions = SessionStore(settings.web_dir / "sessions.json", clock)
+    sessions = SessionStore(settings.web_dir / "sessions.json", clock, settings.user,
+                            settings.password if settings.auth else "")
     lockout = LockOut(clock)
     templates = Jinja2Templates(directory=str(HERE / "templates"))
     backend = Backend(settings, clock)
@@ -480,7 +482,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
 
     @app.post("/trim")
     def trim(request: Request):
-        if downloads.any_active() or not sched.trim_now():
+        if downloads.downloading() or not sched.trim_now():
             return PlainTextResponse("Downloads or a trim are going on: try again when they've "
                                      "finished.", status_code=409)
         url = "/settings?saved=trim"
@@ -593,7 +595,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             return templates.TemplateResponse(request, "_ask.html", dict(ctx, modal=True))
         return page(request, "ask.html", active=active or back, modal=False, **ctx)
 
-    def size_text(steps, settings):
+    def size_text(steps):
         files, size, unsized, unknown = plans.summary(steps)
         text = f"{files} file{'' if files == 1 else 's'}" + (f", about {plans.human(size)}" if size else "")
         if unsized and unsized == files:            # (unsized files are among the files)
@@ -616,7 +618,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                 "looks for new releases."], [], no="Close", back=back)
         n = len({s.entry.id for s in steps})
         hoard = plans.hoarding(settings_)
-        text = [size_text(steps, settings_)]
+        text = [size_text(steps)]
         text.append("Every build, stable and nightly, is downloaded (data hoard)." if hoard else
                     "The versions you have now move to each entry's _archive folder."
                     if settings_["old_versions"] == "archive" else
@@ -649,7 +651,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         n = len({s.entry.id for s in steps})
         oses = ", ".join(settings_["oses"]) or "no operating systems"
         text = [f"Every build of the latest release for {oses}, for the {what} you follow that "
-                f"you don't have yet. " + size_text(steps, settings_),
+                f"you don't have yet. " + size_text(steps),
                 "Extra files (source code, debug symbols...) are " +
                 ("included." if settings_["collection"] == "hoard" else "skipped.")]
         return ask(request, f"Download {n} {what[:-1] if n == 1 else what}?", steps, text,
@@ -676,7 +678,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         settings_ = backend.download_settings()
         steps = plans.download(backend, checker.store, settings_, entry, followed_channels(entry))
         oses = ", ".join(settings_["oses"]) or "no operating systems"
-        text = [f"Every build of the latest release for {oses}. " + size_text(steps, settings_),
+        text = [f"Every build of the latest release for {oses}. " + size_text(steps),
                 "Extra files (source code, debug symbols...) are " +
                 ("included." if settings_["collection"] == "hoard" else "skipped.")]
         return ask(request, f"Download {entry.name}?", steps, text,
@@ -825,9 +827,14 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         if downloads.active_for(entry.id):
             return (f"{entry.name} is downloading. Wait for it to finish, or cancel it, then "
                     f"delete its files.")
-        if sched.running == "trim":
-            return "Old versions are being trimmed. Try again when that has finished."
+        if downloads.held or sched.running == "trim":
+            return TRIMMING
         return ""
+
+    def busy_text(entry, e):
+        """The sentence for jobs.Busy from downloads.deleting."""
+        return cant_delete(entry) or (TRIMMING if e.why == "tidying" else
+                                      f"{entry.name} is downloading. Try again when it has finished.")
 
     def comes_back(entry, one):
         """What happens to deleted current files next, for the Collection setting."""
@@ -839,7 +846,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             return "" if one else f"You don't follow {name}, so nothing downloads them again."
         if plans.hoarding(backend.download_settings()):
             return (f"Your collection is a data hoard, so Update all and the daily run (if it's on) "
-                    f"download {them} again" + ("." if one else " - unless you stop following it."))
+                    f"download {them} again" + ("." if one else ", unless you stop following it."))
         if one:
             return "Your collection is Normal, so it stays deleted: Update only replaces files you have."
         return (f"You still follow {name}. Your collection is Normal, so they stay deleted: the card "
@@ -889,7 +896,10 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         if why:
             return files_window(request, entry, problem=why)
         try:
-            f = T.delete_file(backend.root, entry.folder(backend.root), path)
+            with downloads.deleting(entry.id):
+                f = T.delete_file(backend.root, entry.folder(backend.root), path)
+        except Busy as e:
+            return files_window(request, entry, problem=busy_text(entry, e))
         except FileNotFoundError:
             return files_window(request, entry, problem="That file isn't in the collection any more.")
         except T.FolderBusy:
@@ -940,7 +950,10 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
         if why:
             return files_window(request, entry, problem=why)
         try:
-            gone = T.delete_all(backend.root, entry.folder(backend.root))
+            with downloads.deleting(entry.id):
+                gone = T.delete_all(backend.root, entry.folder(backend.root))
+        except Busy as e:
+            return files_window(request, entry, problem=busy_text(entry, e))
         except T.FolderBusy:
             return files_window(request, entry, problem=BUSY)
         except OSError as e:
@@ -999,7 +1012,8 @@ def wants_board(request: Request) -> bool:
 
 def _start_up(backend, checker):
     """A real server's first jobs: the online emulator list (once a day, shared with the
-    command line), then the checks that are due and the disk space."""
+    command line; the schedule's loop keeps it up to date after that), then the checks that
+    are due and the disk space."""
     try:
         T.check_online()
     except Exception as e:                       # never stops the server

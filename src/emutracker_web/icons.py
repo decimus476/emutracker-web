@@ -25,6 +25,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from emutracker import tracker as T
 
+from .settings import write_safely
+
 ICON_TAG = "auto2"            # as in the desktop app: the sources _icon_urls tries now
 NO_ICON_FOR = 7 * 86400       # a source without an icon is asked again after a week
 RETRY_AFTER = 3600            # after a network problem: tried again an hour later
@@ -133,11 +135,11 @@ class Icons:
                 tmp.write_bytes(data)
                 tmp.replace(path)
                 miss.unlink(missing_ok=True)
-                src.write_text(tag, encoding="utf-8")
+                write_safely(src, tag)
             elif not transient:
                 path.unlink(missing_ok=True)
                 miss.touch()
-                src.write_text(tag, encoding="utf-8")
+                write_safely(src, tag)
             else:
                 with self.lock:
                     self.failed[entry.id] = self.clock()

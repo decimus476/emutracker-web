@@ -22,6 +22,10 @@ for _name in list(os.environ):
     if _name.startswith("EMUTRACKER_WEB_"):
         del os.environ[_name]
 
+from emutracker_web import auth as _auth  # noqa: E402  (after the paths above)
+
+_auth.HASH_ROUNDS = 1000                   # the slow sign-in hash would slow every test app
+
 
 def temp_dir() -> Path:
     """A fresh empty folder inside this run's throwaway folder."""
