@@ -174,7 +174,7 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
 
 ## Work, in order
 
-- [ ] **0.1.0** - the first version, in steps on `main`, each tested and committed on its own.
+- [x] **0.1.0** - the first version, in steps on `main`, each tested and committed on its own.
   - [x] **1. Skeleton:** FastAPI app, sign-in (sessions, remember me, lock-out, origin check),
         top bar with light / dark, Dockerfile on `emutracker:1.7.1`, entrypoint (PUID / PGID,
         password required), CI (tests + image for x86-64 and ARM64; `:dev` from every push to
@@ -238,4 +238,4 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
               with SWAG / Nginx Proxy Manager / Caddy / Traefik examples, banners),
               `docker/compose.yaml`, `docker/unraid/emutracker-web.xml` (2026-12-09).
         - [ ] Try the Unraid template on the maintainer's server.
-        - [ ] Make the image public on ghcr.io; release 0.1.0.
+        - [x] Make the image public on ghcr.io; release 0.1.0 (2026-12-09).
