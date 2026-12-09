@@ -244,3 +244,6 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
               `decimus476/unraid-templates` for Community Applications the same day).
         - [ ] Try the Unraid template on the maintainer's server.
         - [x] Make the image public on ghcr.io; release 0.1.0 (2026-12-09).
+- [x] **0.1.1** (2026-12-09): fixes from the code review (trim and downloads take turns, `*`
+  refused as a trusted proxy, the online list daily, a new password ends sessions, the busy
+  banner), on Emu Tracker 1.9.1.
