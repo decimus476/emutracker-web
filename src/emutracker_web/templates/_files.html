@@ -1,6 +1,7 @@
 {% macro rows(list) %}
 <ul class="files-list">
   {% for f in list %}
+  {% set base = f.name.rsplit("/", 1)[-1] %}
   <li>
     <span class="files-name">{{ f.name }}{% if f.folder %} <span class="muted">(unpacked folder)</span>{% endif %}</span>
     <span class="files-size">{{ human(f.size) }}</span>
@@ -8,8 +9,11 @@
     <span class="files-get"></span>
     {% else %}
     <a class="btn btn-ghost files-get" href="/files/{{ entry.kind }}/{{ entry.key }}/get?path={{ f.path|urlencode }}" download
-       title="Save a copy of {{ f.name }} to this computer">Download</a>
+       title="Save a copy of {{ base }} to this computer">Download</a>
     {% endif %}
+    {% set ask_url = "/ask/delete-file/" ~ entry.kind ~ "/" ~ entry.key ~ "?path=" ~ (f.path|urlencode) %}
+    <a class="btn btn-del files-del" href="{{ ask_url }}" hx-get="{{ ask_url }}" hx-target="#modal" hx-swap="innerHTML"
+       title="Delete {{ base }} from the server (asks first)">Delete</a>
   </li>
   {% endfor %}
 </ul>
@@ -20,6 +24,8 @@
     {% if modal %}<form method="dialog"><button class="close" aria-label="Close">×</button></form>{% endif %}
   </div>
   <div class="files-body">
+  {% if done %}<p class="notice files-done" role="status">{{ done }}.</p>{% endif %}
+  {% if problem %}<p class="notice notice-bad files-problem" role="alert">{{ problem }}</p>{% endif %}
   <div class="files-where">
     <span class="files-label">In your collection</span>
     <code>{{ listing.where }}</code>
@@ -39,9 +45,14 @@
   {{ rows(list) }}
   {% endfor %}
   {% endif %}
-  {% if not listing.empty %}<p class="hint">Download saves a copy to this computer. The files on the server aren't changed.</p>{% endif %}
+  {% if not listing.empty %}<p class="hint">Download saves a copy to this computer. Delete removes a file from the server (it asks first).</p>{% endif %}
   </div>
-  {% if modal %}
-  <form method="dialog" class="notes-foot"><button class="btn btn-dark">Close</button></form>
-  {% endif %}
+  {% set all_url = "/ask/delete-all/" ~ entry.kind ~ "/" ~ entry.key %}
+  <div class="files-foot">
+    {% if not listing.empty %}
+    <a class="btn btn-del" href="{{ all_url }}" hx-get="{{ all_url }}" hx-target="#modal" hx-swap="innerHTML"
+       title="Delete every file of {{ entry.name }}, current and older versions (asks first)">Delete all files</a>
+    {% else %}<span></span>{% endif %}
+    {% if modal %}<form method="dialog"><button class="btn btn-dark">Close</button></form>{% endif %}
+  </div>
 </div>

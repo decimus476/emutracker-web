@@ -122,7 +122,13 @@ Downloads.
     link to the project page, the release notes (Stable / Nightly tabs when following both).
   - **Files** opens a window like Notes (changed from a side panel on 2026-12-08): where the files are in the collection (`emulators/PCSX2`), and
     each current and archived file with Download (to this computer). No network path or Copy
-    path (decided 2026-12-08: the owner knows where the share is).
+    path (decided 2026-12-08: the owner knows where the share is). **Delete** per file (red
+    outline) and **Delete all files** (bottom left; Close on the right), both asking first
+    (added 2026-12-09, with Emu Tracker 1.9.0's `T.delete_file` / `T.delete_all`): in a Normal
+    collection deleted files stay deleted, and Download / Download all bring them back; in a
+    data hoard Update all and the daily run download them again, so Delete all offers
+    **Delete and stop following**. Not while that entry downloads. On phones each row wraps:
+    the name, then the size and the buttons.
   - **Cancel** on a download asks first, with Keep downloading / Pause instead / Cancel download.
   - **Problem banners:** the collection folder is missing; the desktop app is working on the
     collection (the lock); GitHub's hourly limit (with a link to add a token).
@@ -215,6 +221,8 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
         changes; the welcome panel's token tip; below 900 px a bottom bar (Library /
         Downloads / Follow / Settings), Downloads as a page of its own (`/downloads`) and an
         Emulators / Launchers / Tools switch; Sign out moves to Settings > Account on phones.
+        Delete and Delete all files in the Files window (2026-12-09; the image moved to
+        Emu Tracker 1.9.0 for them).
         - Follow page (agreed 2026-12-08, after trying step 4 on a phone): the systems column
           shows up to three systems then "+N more", which opens the full list in place
           (`<details>`, no script), on every screen size, as the mock-up's "Multi-system (25)"

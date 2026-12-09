@@ -61,6 +61,9 @@ TABS = [(href, title) for href, title in KINDS.values()] + [("/follow", "Follow"
 
 log = logging.getLogger("emutracker_web")
 
+BUSY = ("Another copy of Emu Tracker (the desktop app or the command line) is working on the "
+        "collection. Try again when it has finished.")
+
 
 def is_https(request: Request) -> bool:
     """HTTPS here or at the reverse proxy in front (which says so in X-Forwarded-Proto)."""
@@ -579,9 +582,13 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             downloads.enqueue(s.entry, s.nightly, s.names, s.label)
         backend.on_disk(fresh=True)
 
-    def ask(request: Request, question, steps, text, buttons, no="Not now", back="/", active=None):
-        """A question asked first (a window, or a page of its own without htmx)."""
-        ctx = dict(question=question, steps=steps, text=text, buttons=buttons, no=no, back=back)
+    def ask(request: Request, question, steps, text, buttons, no="Not now", back="/", active=None,
+            rows=(), no_url=""):
+        """A question asked first (a window, or a page of its own without htmx). rows: a
+        short table instead of steps ([(what, detail, size)]); no_url: the "no" button opens
+        this in the window (htmx) instead of closing it, e.g. back to the Files window."""
+        ctx = dict(question=question, steps=steps, text=text, buttons=buttons, no=no, back=back,
+                   rows=rows, no_url=no_url)
         if request.headers.get("hx-request"):
             return templates.TemplateResponse(request, "_ask.html", dict(ctx, modal=True))
         return page(request, "ask.html", active=active or back, modal=False, **ctx)
@@ -793,19 +800,159 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     def downloads_page(request: Request):
         return page(request, "downloads.html", active="/downloads", side_page=True, **side_context())
 
-    # -- the Files panel --
+    # -- the Files panel: Download a copy, Delete (asks first), Delete all files --
+    def files_window(request, entry, done="", problem=""):
+        shown = files.listing(entry, backend.root, settings.data_dir,
+                              prefs.server_paths([settings.data_dir]))
+        ctx = dict(entry=entry, listing=shown, human=plans.human, done=done, problem=problem)
+        if request.headers.get("hx-request"):
+            return templates.TemplateResponse(request, "_files.html", dict(ctx, modal=True))
+        return page(request, "files.html", active=KINDS[entry.kind][0], modal=False,
+                    back=KINDS[entry.kind][0], **ctx)
+
     @app.get("/files/{kind}/{key}")
     def show_files(request: Request, kind: str, key: str):
         entry = backend.entry(kind, key)
         if entry is None:
             return PlainTextResponse("No such entry.", status_code=404)
-        shown = files.listing(entry, backend.root, settings.data_dir,
-                              prefs.server_paths([settings.data_dir]))
-        ctx = dict(entry=entry, listing=shown, human=plans.human)
+        return files_window(request, entry)
+
+    def files_url(entry):
+        return f"/files/{entry.kind}/{entry.key}"
+
+    def cant_delete(entry):
+        """Why deleting has to wait (a sentence), or "" if it can go ahead."""
+        if downloads.active_for(entry.id):
+            return (f"{entry.name} is downloading. Wait for it to finish, or cancel it, then "
+                    f"delete its files.")
+        if sched.running == "trim":
+            return "Old versions are being trimmed. Try again when that has finished."
+        return ""
+
+    def comes_back(entry, one):
+        """What happens to deleted current files next, for the Collection setting."""
+        them, name = "it" if one else "them", entry.name
+        if not backend.follow_saved() and not one:
+            return (f"Until the Follow page is saved, Emu Tracker follows what's in your "
+                    f"collection, so {name} isn't followed after this.")
+        if entry.id not in backend.followed():
+            return "" if one else f"You don't follow {name}, so nothing downloads them again."
+        if plans.hoarding(backend.download_settings()):
+            return (f"Your collection is a data hoard, so Update all and the daily run (if it's on) "
+                    f"download {them} again" + ("." if one else " - unless you stop following it."))
+        if one:
+            return "Your collection is Normal, so it stays deleted: Update only replaces files you have."
+        return (f"You still follow {name}. Your collection is Normal, so they stay deleted: the card "
+                f"shows Download, and Download or Download all bring them back.")
+
+    def after_delete(request, entry, done):
+        backend.on_disk(fresh=True)          # the cards and the Follow page see it at once
+        backend.measure()
+        activity.add(done)
         if request.headers.get("hx-request"):
-            return templates.TemplateResponse(request, "_files.html", dict(ctx, modal=True))
-        return page(request, "files.html", active=KINDS[kind][0], modal=False,
-                    back=KINDS[kind][0], **ctx)
+            answer = files_window(request, entry, done=done)
+            answer.headers["HX-Trigger"] = "files-changed"     # the board redraws its cards
+            return answer
+        return RedirectResponse(files_url(entry), status_code=303)
+
+    def delete_button(url, label, style, fields=None, left=False):
+        return {"url": url, "label": label, "style": style, "fields": fields or {}, "include": "",
+                "target": "#modal", "swap": "innerHTML", "close": False, "left": left}
+
+    @app.get("/ask/delete-file/{kind}/{key}")
+    def ask_delete_file(request: Request, kind: str, key: str, path: str = ""):
+        entry = backend.entry(kind, key)
+        f = files.lookup(entry, backend.root, path)
+        if f is None:
+            return PlainTextResponse("That file isn't in the collection (any more).", status_code=404)
+        base = f.name.rsplit("/", 1)[-1]
+        back = files_url(entry)
+        why = cant_delete(entry)
+        if why:
+            return ask(request, f"Delete {base}?", [], [why], [], no="Back", back=back, no_url=back)
+        where = f.path.rsplit("/", 1)[0] if "/" in f.path else entry.folder(backend.root).name
+        text = [(f"An older version of {entry.name} ({f.version or 'unknown version'}, in {where}), "
+                 if f.archived else f"The current {entry.name} {f.version} (in {where}), ")
+                + f"{plans.human(f.size)}. It's deleted from the server for good; this can't be undone."]
+        if not f.archived and comes_back(entry, True):
+            text.append(comes_back(entry, True))
+        return ask(request, f"Delete {base}?", [], text,
+                   [delete_button(f"{back}/delete", "Delete", "warn", {"path": f.path})],
+                   no="Cancel", back=back, no_url=back)
+
+    @app.post("/files/{kind}/{key}/delete")
+    def delete_file(request: Request, kind: str, key: str, path: str = Form("")):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        why = cant_delete(entry)
+        if why:
+            return files_window(request, entry, problem=why)
+        try:
+            f = T.delete_file(backend.root, entry.folder(backend.root), path)
+        except FileNotFoundError:
+            return files_window(request, entry, problem="That file isn't in the collection any more.")
+        except T.FolderBusy:
+            return files_window(request, entry, problem=BUSY)
+        except OSError as e:
+            return files_window(request, entry, problem=f"Couldn't delete it: {e.strerror or e}")
+        return after_delete(request, entry, f"Deleted {f.name.rsplit('/', 1)[-1]} ({entry.name}"
+                                            f"{', ' + f.version if f.version else ''}, {plans.human(f.size)})")
+
+    @app.get("/ask/delete-all/{kind}/{key}")
+    def ask_delete_all(request: Request, kind: str, key: str):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        back = files_url(entry)
+        question = f"Delete all {entry.name} files?"
+        why = cant_delete(entry)
+        stored = T.stored_files(entry.folder(backend.root))
+        if why or stored.empty:
+            return ask(request, question, [], [why or "There are no files to delete."], [],
+                       no="Back", back=back, no_url=back)
+
+        def count(fs):
+            return (f"{len(fs)} file{'' if len(fs) == 1 else 's'} · "
+                    f"{plans.human(sum(f.size for f in fs))}")
+        rows = [(files.channel_label(entry, ch), fs[0].version, count(fs)) for ch, fs in stored.current]
+        if stored.older:
+            rows.append(("Older versions (_archive)",
+                         ", ".join(v or "unknown" for v, _ in stored.older),
+                         count([f for _, fs in stored.older for f in fs])))
+        text = [f"They're deleted from the server for good, freeing {plans.human(stored.size)}. "
+                f"This can't be undone."]
+        if stored.current and comes_back(entry, False):
+            text.append(comes_back(entry, False))
+        buttons = [delete_button(f"{back}/delete-all", "Delete files", "warn")]
+        if backend.follow_saved() and entry.id in backend.followed():
+            buttons.insert(0, delete_button(f"{back}/delete-all", "Delete and stop following", "del",
+                                            {"unfollow": "1"}, left=True))
+        return ask(request, question, [], text, buttons, no="Cancel", back=back, rows=rows,
+                   no_url=back)
+
+    @app.post("/files/{kind}/{key}/delete-all")
+    def delete_all(request: Request, kind: str, key: str, unfollow: str = Form("")):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        why = cant_delete(entry)
+        if why:
+            return files_window(request, entry, problem=why)
+        try:
+            gone = T.delete_all(backend.root, entry.folder(backend.root))
+        except T.FolderBusy:
+            return files_window(request, entry, problem=BUSY)
+        except OSError as e:
+            return files_window(request, entry, problem=f"Couldn't delete everything: {e.strerror or e}")
+        n = len(gone.files)
+        done = f"Deleted all {entry.name} files ({n} file{'' if n == 1 else 's'}, {plans.human(gone.size)})"
+        if unfollow == "1" and backend.follow_saved():
+            chosen = backend.followed()
+            if chosen.pop(entry.id, None) is not None:
+                backend.save_webui(follow=chosen)
+                done += f"; {entry.name} is no longer followed"
+        return after_delete(request, entry, done)
 
     @app.get("/files/{kind}/{key}/get")
     def get_file(kind: str, key: str, path: str = ""):

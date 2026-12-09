@@ -116,6 +116,11 @@ class Downloads:
         with self.lock:
             return any(j.active for j in self.jobs.values())
 
+    def active_for(self, eid):
+        """True while a job of this entry (any channel) is queued, downloading or paused."""
+        with self.lock:
+            return any(j.active for j in self.jobs.values() if j.entry.id == eid)
+
     def latest_for(self, eid):
         """The newest job of an entry (any channel), or None."""
         with self.lock:

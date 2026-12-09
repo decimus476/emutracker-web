@@ -216,7 +216,7 @@ class DashboardTest(CollectionCase):
         with mock.patch.object(self.app.state.checker, "check"):   # the check hasn't run yet
             html = self.board()
         self.assertIn("Checking…", self.tile(html, "PCSX2"))
-        self.assertIn('hx-trigger="every 3s"', html.split(">", 1)[0] + ">")
+        self.assertIn('hx-trigger="every 3s, files-changed from:body"', html.split(">", 1)[0] + ">")
         self.app.state.checker.check_stale(self.app.state.backend.followed_entries())
         self.wait()
         self.board()             # may start an icon fetch, which also keeps the refresh going

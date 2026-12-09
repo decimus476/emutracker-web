@@ -1,4 +1,4 @@
-<div id="board" class="board"{% if b.busy %} hx-get="{{ page_url }}" hx-trigger="every 3s" hx-target="this" hx-swap="outerHTML" hx-include="#controls"{% endif %}>
+<div id="board" class="board" hx-get="{{ page_url }}" hx-trigger="{% if b.busy %}every 3s, {% endif %}files-changed from:body" hx-target="this" hx-swap="outerHTML" hx-include="#controls">
   {% if not b.tiles and not followed_any %}
   <div class="welcome panel">
     <img src="/static/img/logo.png" alt="" width="96" height="96">

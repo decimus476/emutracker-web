@@ -1,3 +1,12 @@
+{% macro answer(b) %}
+    <form method="post" action="{{ b.url }}" hx-post="{{ b.url }}"
+          {%- if b.get("include", "#controls") %} hx-include="{{ b.get("include", "#controls") }}"{% endif %}
+          hx-target="{{ b.get("target", "#board") }}" hx-swap="{{ b.get("swap", "outerHTML") }}"
+          {%- if b.get("close", True) %} data-close-modal{% endif %}{% if b.get("left") %} class="ask-left"{% endif %}>
+      {% for k, v in b.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button type="submit" class="btn btn-{{ b.style }}">{{ b.label }}</button>
+    </form>
+{% endmacro %}
 <div class="ask">
   <h2 class="ask-title">{{ question }}</h2>
   {% if steps %}
@@ -11,20 +20,23 @@
     {% endfor %}
   </ul>
   {% endif %}
+  {% if rows %}
+  <ul class="ask-list">
+    {% for what, detail, size in rows %}
+    <li><strong>{{ what }}</strong><span class="muted">{{ detail }}</span><span class="ask-size">{{ size }}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% for p in text %}<p>{{ p }}</p>{% endfor %}
   <div class="ask-buttons">
-    {% if modal %}
+    {% for b in buttons if b.get("left") %}{{ answer(b) }}{% endfor %}
+    {% if modal and no_url %}
+    <a class="btn btn-ghost" href="{{ no_url }}" hx-get="{{ no_url }}" hx-target="#modal" hx-swap="innerHTML">{{ no }}</a>
+    {% elif modal %}
     <form method="dialog"><button class="btn btn-ghost">{{ no }}</button></form>
     {% else %}
-    <a class="btn btn-ghost" href="{{ back }}">{{ no }}</a>
+    <a class="btn btn-ghost" href="{{ no_url or back }}">{{ no }}</a>
     {% endif %}
-    {% for b in buttons %}
-    <form method="post" action="{{ b.url }}" hx-post="{{ b.url }}"
-          {%- if b.get("include", "#controls") %} hx-include="{{ b.get("include", "#controls") }}"{% endif %}
-          hx-target="{{ b.get("target", "#board") }}" hx-swap="{{ b.get("swap", "outerHTML") }}" data-close-modal>
-      {% for k, v in b.fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-      <button type="submit" class="btn btn-{{ b.style }}">{{ b.label }}</button>
-    </form>
-    {% endfor %}
+    {% for b in buttons if not b.get("left") %}{{ answer(b) }}{% endfor %}
   </div>
 </div>
