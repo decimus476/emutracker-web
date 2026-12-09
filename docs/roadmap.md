@@ -212,8 +212,9 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
         token file (the command line uses it too), is checked with GitHub and never shown again;
         a token set in the container (`EMUTRACKER_GITHUB_TOKEN`) is only reported. The theme
         here is everyone's default; the top bar's button changes it for one browser.
-  - [ ] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
-        layout, a dark-mode pass over every screen. Built 2026-12-09, waiting to be tried:
+  - [x] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
+        layout, a dark-mode pass over every screen. Built 2026-12-09, tried on the maintainer's
+        Unraid server the same day:
         Files opens a window like Notes (only files it lists can be downloaded); banners for a
         missing or read-only collection folder, a collection that isn't a volume (in a
         container), another copy holding the collection lock (downloads now wait and retry
@@ -233,3 +234,8 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
   - [ ] **8. Release:** README (including the reverse-proxy setting, with an example for each
         common proxy), `compose.yaml`, Unraid template, the image made public on
         ghcr.io (Package settings > Change visibility), release 0.1.0.
+        - [x] README (set-up for Unraid, Compose and `docker run`, the first time, reverse proxy
+              with SWAG / Nginx Proxy Manager / Caddy / Traefik examples, banners),
+              `docker/compose.yaml`, `docker/unraid/emutracker-web.xml` (2026-12-09).
+        - [ ] Try the Unraid template on the maintainer's server.
+        - [ ] Make the image public on ghcr.io; release 0.1.0.

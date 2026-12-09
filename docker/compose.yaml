@@ -1,0 +1,20 @@
+# Emu Tracker web with Docker Compose (or podman-compose). Edit the paths, the password and the
+# IDs, then:  docker compose up -d   and open http://<server>:8476
+services:
+  emutracker-web:
+    image: ghcr.io/decimus476/emutracker-web:latest
+    container_name: emutracker-web
+    ports:
+      - "8476:8476"
+    volumes:
+      - /path/to/your/collection:/data       # emulators/, launchers/ and tools/ are kept here
+      - ./config:/config                     # settings, the GitHub token and the cache
+    environment:
+      EMUTRACKER_WEB_PASSWORD: "choose-a-password"     # required
+      # EMUTRACKER_WEB_USER: "admin"
+      # EMUTRACKER_GITHUB_TOKEN: "github_pat_..."      # optional: 5,000 checks an hour instead of 60
+      # EMUTRACKER_WEB_TRUSTED_PROXIES: "172.18.0.0/16"   # only behind a reverse proxy (README)
+      PUID: "1000"                     # your user and group (id -u / id -g)
+      PGID: "1000"
+      TZ: "Europe/London"              # for the daily schedule
+    restart: unless-stopped

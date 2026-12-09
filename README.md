@@ -1,48 +1,190 @@
 # Emu Tracker web
 
-**In development – not ready to use yet.** The first version (0.1.0) is being built; see
-[docs/roadmap.md](docs/roadmap.md) for the plan.
+Emu Tracker in the browser, for Docker / Podman on a home server or NAS (Unraid, Synology,
+TrueNAS, QNAP, any Linux server). It downloads emulators, launchers and tools from their
+official release pages, keeps them up to date and archives old versions – like the
+[Emu Tracker](https://github.com/decimus476/emutracker) desktop app, which it is built on. No VNC
+or remote desktop: a normal web page, on your phone too.
 
-Emu Tracker in the browser, for Docker / Podman on a home server or NAS (Unraid first). It
-downloads emulators, launchers and tools from their official release pages, keeps them up to
-date and archives old versions – like the [Emu Tracker](https://github.com/decimus476/emutracker)
-desktop app, which it is built on. No VNC or remote desktop: a normal web page, on your phone too.
+- **Follow** the emulators, launchers and tools you want, with the operating systems, Linux
+  package types and CPU types you need: stable releases, nightly builds or both.
+- **See what's new** at a glance, read the release notes, and download with **Update** /
+  **Update all** (the newer versions of what you have) or **Download** / **Download all**
+  (every build). Old versions move to an `_archive` folder; keep as many as you like.
+- **A daily schedule** checks and updates everything you follow, without cron.
+- **Files**: see what's in your collection, save a copy to your computer, or delete files.
+- **Your own entries** from GitHub, GitLab, Forgejo / Gitea, SourceForge or direct links.
+- **Data hoard** modes keep every build of everything you follow.
 
-## A first look (once it's released)
+Images are built for x86-64 and ARM64 (Raspberry Pi 4/5, ARM NAS boxes), with 7-Zip included.
 
-```yaml
-services:
-  emutracker-web:
-    image: ghcr.io/decimus476/emutracker-web:latest
-    ports:
-      - "8476:8476"
-    environment:
-      EMUTRACKER_WEB_PASSWORD: "choose-a-password"   # required
-      # EMUTRACKER_WEB_USER: admin
-      # EMUTRACKER_WEB_TRUSTED_PROXIES: 172.18.0.5   # behind a reverse proxy: its address (see below)
-      # EMUTRACKER_GITHUB_TOKEN: ghp_...   # optional: GitHub allows 5,000 checks an hour instead of 60
-      PUID: "1000"        # files are written as this user and group (Unraid: 99 / 100)
-      PGID: "1000"
-      TZ: Europe/London   # for the daily schedule
-    volumes:
-      - /path/to/collection:/data
-      - /path/to/appdata/emutracker:/config
-    restart: unless-stopped
+## Setting it up
+
+| Folder in the container | What to map there |
+|---|---|
+| `/data` | your collection: it holds `emulators/`, `launchers/` and `tools/` (made on the first download) |
+| `/config` | settings, the GitHub token and the cache (any empty folder) |
+
+| Setting | |
+|---|---|
+| `EMUTRACKER_WEB_PASSWORD` | **required**: the password to sign in with |
+| `EMUTRACKER_WEB_USER` | the user name to sign in with (default `admin`) |
+| `EMUTRACKER_GITHUB_TOKEN` | optional: without a token GitHub allows 60 checks an hour, with one 5,000. A fine-grained token with read-only access to public repositories is enough. It can also be added in the page's Settings. |
+| `EMUTRACKER_WEB_TRUSTED_PROXIES` | only behind a reverse proxy: see [Reverse proxy](#reverse-proxy) |
+| `PUID`, `PGID` | the user and group the files are written as (default 1000:1000; Unraid 99:100) |
+| `UMASK` | permissions of new files (default 022; Unraid 000) |
+| `TZ` | your time zone, e.g. `Europe/London`, for the daily schedule (Unraid sets it for you) |
+| `EMUTRACKER_WEB_PORT` | the port inside the container (default 8476; usually you change the published port instead) |
+| `EMUTRACKER_WEB_AUTH` | `off` turns sign-in off – only if something in front of it already asks for a password |
+
+### Unraid
+
+1. Open the Unraid terminal and fetch the template:
+   ```sh
+   wget -O /boot/config/plugins/dockerMan/templates-user/emutracker-web.xml \
+       https://raw.githubusercontent.com/decimus476/emutracker-web/main/docker/unraid/emutracker-web.xml
+   ```
+2. **Docker > Add Container**, choose **emutracker-web** under **Template**.
+3. Set **Collection** (e.g. `/mnt/user/emulation`) and a **Password**; optionally a **GitHub
+   token**. Apply.
+4. Click the container's icon > **WebUI**, or open `http://<server>:8476`, and sign in.
+
+To update: **Docker > Check for Updates**.
+
+### Docker Compose (any host)
+
+Copy [`docker/compose.yaml`](docker/compose.yaml), edit the paths, the password and the IDs,
+then:
+
+```sh
+docker compose up -d
 ```
 
-Then open `http://<server>:8476` and sign in.
+and open `http://<server>:8476`. To update: `docker compose pull && docker compose up -d`.
 
-- It's meant for your home network. To reach it from outside, use your own VPN, or a reverse
-  proxy with HTTPS (SWAG, Nginx Proxy Manager, Caddy) at its own address.
-- **Behind a reverse proxy, set `EMUTRACKER_WEB_TRUSTED_PROXIES`** to the proxy's address (or a
-  range such as `172.18.0.0/16`). After 5 wrong passwords an address has to wait; without this
-  setting every visitor seems to come from the proxy, so someone guessing passwords would lock
-  you out too.
-- It works on its own: you don't need the desktop app. Everything, including your own emulators,
-  launchers and tools, is set up in the browser.
-- You can use it alongside the desktop app. If both use the same collection folder (for example a
-  network share), use one at a time: the lock that stops them writing at once hasn't been tested
-  over network shares yet and may not work there.
+### Plain `docker run` or Podman
+
+```sh
+docker run -d --name emutracker-web -p 8476:8476 \
+    -v /path/to/collection:/data -v /path/to/config:/config \
+    -e EMUTRACKER_WEB_PASSWORD=choose-a-password -e PUID=1000 -e PGID=1000 -e TZ=Europe/London \
+    --restart unless-stopped ghcr.io/decimus476/emutracker-web
+```
+
+`podman run` takes the same options.
+
+## The first time
+
+1. **Sign in.** After 5 wrong passwords an address has to wait a minute (then 15 minutes).
+2. **Follow** (top bar): tick what you want, choose the operating systems and the rest, and
+   save. A collection that already has files is followed as it is until you save.
+3. On the **Emulators**, **Launchers** and **Tools** tabs, **Download all** gets what you follow;
+   **Update all** later brings it up to date.
+4. **Settings**: add a GitHub token if you follow a lot (GitHub's limit of 60 checks an hour is
+   reached quickly), and switch the **daily schedule** on.
+
+## Reverse proxy
+
+It's meant for your home network. To reach it from outside, use your own VPN (WireGuard,
+Tailscale...), or a reverse proxy with HTTPS. Behind a proxy:
+
+- Give it **an address of its own** – a subdomain such as `emutracker.example.com`, or a port.
+  Running under a path (`https://example.com/emutracker/`) isn't supported.
+- The proxy must pass on the address you typed (the `Host` header, or `X-Forwarded-Host`):
+  otherwise every change is refused with "This change didn't come from Emu Tracker's own page".
+  The proxies below do this as they are set up here.
+- **Set `EMUTRACKER_WEB_TRUSTED_PROXIES`** to the proxy's address as the container sees it, or
+  the range of the Docker network they share (e.g. `172.18.0.0/16`; `docker network inspect
+  <network>` shows its `Subnet`). Several are separated by commas. Without it, every visitor
+  seems to come from the proxy, so someone guessing passwords would lock you out too.
+- Over HTTPS the sign-in cookie is marked Secure (the proxy says so in `X-Forwarded-Proto`).
+- Downloads and the activity log update live (Server-Sent Events); the page tells nginx not to
+  hold them back, so nothing needs changing for that.
+
+### SWAG
+
+Save as `/config/nginx/proxy-confs/emutracker-web.subdomain.conf` in SWAG's folder, with both
+containers on the same custom Docker network (e.g. `proxynet` on Unraid), add `emutracker` to
+SWAG's `SUBDOMAINS`, and restart SWAG:
+
+```nginx
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name emutracker.*;
+
+    include /config/nginx/ssl.conf;
+
+    client_max_body_size 0;
+
+    location / {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        set $upstream_app emutracker-web;
+        set $upstream_port 8476;
+        set $upstream_proto http;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+    }
+}
+```
+
+### Nginx Proxy Manager
+
+**Hosts > Proxy Hosts > Add Proxy Host:**
+
+- **Domain Names**: `emutracker.example.com`
+- **Scheme** `http`, **Forward Hostname / IP** `emutracker-web` (on the same Docker network) or
+  the server's address, **Forward Port** `8476`
+- **SSL** tab: request a certificate, tick **Force SSL**.
+
+### Caddy
+
+```caddy
+emutracker.example.com {
+    reverse_proxy emutracker-web:8476
+}
+```
+
+### Traefik
+
+Labels on the container (Compose), with your own entry point and certificate resolver names:
+
+```yaml
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.emutracker.rule=Host(`emutracker.example.com`)
+      - traefik.http.routers.emutracker.entrypoints=websecure
+      - traefik.http.routers.emutracker.tls.certresolver=letsencrypt
+      - traefik.http.services.emutracker.loadbalancer.server.port=8476
+```
+
+## With the desktop app or the command line
+
+It works on its own: you don't need the desktop app, and everything – your own emulators,
+launchers and tools too – is set up in the browser. It keeps its choices in
+`/config/web/webui.json`, apart from the desktop app's and the command line's.
+
+You can use it alongside them on the same collection. They take turns through a lock file, and
+while another copy is working the page shows a banner and its downloads wait. Over a network
+share (SMB) that lock hasn't been tested yet and may not be seen by both, so if both use the
+same storage, use one at a time.
+
+## When something's wrong
+
+The dashboard shows a banner when:
+
+- **the collection folder is missing or can't be written to** – check the `/data` path and the
+  folder's owner (`PUID` / `PGID`);
+- **the collection is inside the container** – nothing is mapped to `/data`, so downloads would be
+  lost when the container is updated;
+- **another copy of Emu Tracker is working on the collection** – downloads wait and start when
+  it has finished;
+- **GitHub's hourly limit is reached** – checks carry on when the hour is over; a token raises
+  the limit.
+
+The container's log (Unraid: the container's icon > **Logs**) and the page's **Activity log**
+show what happened.
 
 ## Licence
 
