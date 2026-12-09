@@ -167,6 +167,7 @@ Downloads.
 
 Your own icons (upload), themes beyond light / dark, Verify, notifications
 (Apprise / ntfy), a base-path setting, a network-aware lock if the SMB test needs one.
+Sign-in through an identity provider (Authelia, Authentik...: trusting the user name their proxy passes on, or OpenID Connect); until then they can only stand in front as a second sign-in.
 More than one user (asked for 2026-12-08): the container's user stays the owner; the owner adds
 others in Settings > Account, kept in `/config/web/` with only a hash of each password (no change
 to the container settings). To decide first: what other users may do (everything, or look and

@@ -2,7 +2,7 @@
 
 Emu Tracker in the browser, for Docker / Podman on a home server or NAS (Unraid, Synology,
 TrueNAS, QNAP, any Linux server). It downloads emulators, launchers and tools from their
-official release pages, keeps them up to date and archives old versions – like the
+official release pages, keeps them up to date and archives old versions, like the
 [Emu Tracker](https://github.com/decimus476/emutracker) desktop app, which it is built on. No VNC
 or remote desktop: a normal web page, on your phone too.
 
@@ -35,7 +35,7 @@ Images are built for x86-64 and ARM64 (Raspberry Pi 4/5, ARM NAS boxes), with 7-
 | `UMASK` | permissions of new files (default 022; Unraid 000) |
 | `TZ` | your time zone, e.g. `Europe/London`, for the daily schedule (Unraid sets it for you) |
 | `EMUTRACKER_WEB_PORT` | the port inside the container (default 8476; usually you change the published port instead) |
-| `EMUTRACKER_WEB_AUTH` | `off` turns sign-in off – only if something in front of it already asks for a password |
+| `EMUTRACKER_WEB_AUTH` | `off` turns sign-in off. Only if every way to the page goes through something else that asks for a password: anyone who can reach the port itself gets straight in. |
 
 ### Unraid
 
@@ -83,12 +83,21 @@ docker run -d --name emutracker-web -p 8476:8476 \
 4. **Settings**: add a GitHub token if you follow a lot (GitHub's limit of 60 checks an hour is
    reached quickly), and switch the **daily schedule** on.
 
+## Away from home
+
+Emu Tracker web is made for your home network. **To use it while you're away, use a VPN**:
+WireGuard or Tailscale (both available on Unraid) let your phone or laptop reach your home
+network as if you were there, and nothing is put on the internet.
+
 ## Reverse proxy
 
-It's meant for your home network. To reach it from outside, use your own VPN (WireGuard,
-Tailscale...), or a reverse proxy with HTTPS. Behind a proxy:
+A reverse proxy gives the page an HTTPS address such as `https://emutracker.example.com`. That's
+useful at home too (a local domain, or one only reachable through your VPN). If the proxy is
+reachable from the internet, so is the page.
 
-- Give it **an address of its own** – a subdomain such as `emutracker.example.com`, or a port.
+Behind a proxy:
+
+- Give it **an address of its own**: a subdomain such as `emutracker.example.com`, or a port.
   Running under a path (`https://example.com/emutracker/`) isn't supported.
 - The proxy must pass on the address you typed (the `Host` header, or `X-Forwarded-Host`):
   otherwise every change is refused with "This change didn't come from Emu Tracker's own page".
@@ -161,8 +170,8 @@ Labels on the container (Compose), with your own entry point and certificate res
 
 ## With the desktop app or the command line
 
-It works on its own: you don't need the desktop app, and everything – your own emulators,
-launchers and tools too – is set up in the browser. It keeps its choices in
+It works on its own: you don't need the desktop app, and everything (your own emulators,
+launchers and tools too) is set up in the browser. It keeps its choices in
 `/config/web/webui.json`, apart from the desktop app's and the command line's.
 
 You can use it alongside them on the same collection. They take turns through a lock file, and
@@ -174,13 +183,13 @@ same storage, use one at a time.
 
 The dashboard shows a banner when:
 
-- **the collection folder is missing or can't be written to** – check the `/data` path and the
+- **the collection folder is missing or can't be written to**: check the `/data` path and the
   folder's owner (`PUID` / `PGID`);
-- **the collection is inside the container** – nothing is mapped to `/data`, so downloads would be
+- **the collection is inside the container**: nothing is mapped to `/data`, so downloads would be
   lost when the container is updated;
-- **another copy of Emu Tracker is working on the collection** – downloads wait and start when
+- **another copy of Emu Tracker is working on the collection**: downloads wait and start when
   it has finished;
-- **GitHub's hourly limit is reached** – checks carry on when the hour is over; a token raises
+- **GitHub's hourly limit is reached**: checks carry on when the hour is over; a token raises
   the limit.
 
 The container's log (Unraid: the container's icon > **Logs**) and the page's **Activity log**
