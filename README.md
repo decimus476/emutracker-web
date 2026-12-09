@@ -1,5 +1,7 @@
 # Emu Tracker web
 
+DISCLAIMER: This tool was created with the assistance of AI. Specifically Claude Code.
+
 Emu Tracker in the browser, for Docker / Podman on a home server or NAS (Unraid, Synology,
 TrueNAS, QNAP, any Linux server). It downloads the newest releases of emulators, launchers and
 tools from their official release pages as they come out, and keeps an archive of the older
