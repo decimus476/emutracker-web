@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/emutracker_web/static/img/logo.png" width="160" alt="Emu Tracker logo: an emu with binoculars">
+</p>
+
 # Emu Tracker web
 
 DISCLAIMER: This tool was created with the assistance of AI. Specifically Claude Code.
@@ -8,6 +12,8 @@ tools from their official release pages as they come out, and keeps an archive o
 ones, like the [Emu Tracker](https://github.com/decimus476/emutracker) desktop app, which it is
 built on. It collects the download files: it doesn't install or update the programs themselves.
 No VNC or remote desktop: a normal web page, on your phone too.
+
+![The Emulators tab: each followed emulator with the version on disk, the latest release and its Notes, Files and Download or Update buttons](docs/screenshots/dashboard.png)
 
 - **Follow** the emulators, launchers and tools you want, with the operating systems, Linux
   package types and CPU types you need: stable releases, nightly builds or both.
@@ -20,6 +26,28 @@ No VNC or remote desktop: a normal web page, on your phone too.
 - **Data hoard** modes keep every build of everything you follow.
 
 Images are built for x86-64 and ARM64 (Raspberry Pi 4/5, ARM NAS boxes), with 7-Zip included.
+
+## Screenshots
+
+**Follow**: tick what you want and choose the operating systems, Linux formats, CPU types and
+how much to keep.
+
+![The Follow page: the emulator list with ticks, status and channel, and the systems, Linux formats, CPU types and collection beside it](docs/screenshots/follow.png)
+
+**Update all** shows what it will download before it starts.
+
+![Update all asking first: four emulators, each from its version on disk to the latest, 7 files, about 180.6 MB](docs/screenshots/update-all.png)
+
+**Files**: an entry's current and older versions, to save a copy or delete.
+
+![The Files window for PCSX2: the current version and two older ones, each file with Download and Delete](docs/screenshots/files.png)
+
+A dark theme, and a layout for phones.
+
+<p>
+  <img src="docs/screenshots/dashboard-dark.png" width="640" alt="The Emulators tab in the dark theme">
+  <img src="docs/screenshots/phone-dashboard.png" width="200" alt="The Emulators tab on a phone, with the tabs at the bottom">
+</p>
 
 ## Setting it up
 
