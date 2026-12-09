@@ -237,6 +237,7 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
         ghcr.io (Package settings > Change visibility), release 0.1.0.
         - [x] README (set-up for Unraid, Compose and `docker run`, the first time, reverse proxy
               with SWAG / Nginx Proxy Manager / Caddy / Traefik examples, banners),
-              `docker/compose.yaml`, `docker/unraid/emutracker-web.xml` (2026-12-09).
+              `docker/compose.yaml`, the Unraid template (2026-12-09; moved to
+              `decimus476/unraid-templates` for Community Applications the same day).
         - [ ] Try the Unraid template on the maintainer's server.
         - [x] Make the image public on ghcr.io; release 0.1.0 (2026-12-09).

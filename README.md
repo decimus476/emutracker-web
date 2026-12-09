@@ -43,7 +43,7 @@ Images are built for x86-64 and ARM64 (Raspberry Pi 4/5, ARM NAS boxes), with 7-
 1. Open the Unraid terminal and fetch the template:
    ```sh
    wget -O /boot/config/plugins/dockerMan/templates-user/emutracker-web.xml \
-       https://raw.githubusercontent.com/decimus476/emutracker-web/main/docker/unraid/emutracker-web.xml
+       https://raw.githubusercontent.com/decimus476/unraid-templates/main/templates/emutracker-web.xml
    ```
 2. **Docker > Add Container**, choose **emutracker-web** under **Template**.
 3. Set **Collection** (e.g. `/mnt/user/emulation`) and a **Password**; optionally a **GitHub
