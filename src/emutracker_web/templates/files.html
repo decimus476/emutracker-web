@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ entry.name }} files · Emu Tracker{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page">
+  <p><a href="{{ back }}">← Back</a></p>
+  <section class="panel files-page">{% include "_files.html" %}</section>
+</main>
+{% endblock %}

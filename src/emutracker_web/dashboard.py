@@ -3,7 +3,8 @@
 disk; the filters (All / Updates / Quiet or archived / Failed) and search; the status strip.
 
 A tile's status, first match wins:
-  downloading / paused   a download job of the entry is queued, running or paused: Pause /
+  downloading / paused / waiting   a download job of the entry is queued, running, paused or
+             waiting for the collection (another copy of Emu Tracker has it): Pause /
              Resume (the Downloads column has every job)
   checking   no result yet (the first check is running)
   failed     the last check failed, or the last download did (the error is shown on hover);
@@ -28,7 +29,7 @@ from . import ondisk
 FILTERS = {"all": "All", "updates": "Updates", "quiet": "Quiet / archived", "failed": "Failed"}
 TAGS = {"checking": "Checking…", "failed": "Failed", "retired": "Retired", "manual": "Manual",
         "archived": "ARCHIVED", "ok": "Up to date", "downloading": "Downloading",
-        "queued": "Queued", "paused": "Paused"}
+        "queued": "Queued", "paused": "Paused", "waiting": "Waiting"}
 # the letter tile's colour, picked from the name as the desktop app does (theme.letter_icon)
 TILE_COLOURS = 5
 
@@ -77,7 +78,7 @@ class Tile:
 
     @property
     def busy(self):
-        return self.status in ("downloading", "queued")
+        return self.status in ("downloading", "queued", "waiting")
 
 
 def channel_badge(entry, channels):
@@ -159,7 +160,7 @@ def make_tile(backend, checker, icons, downloads, entry, channels) -> Tile:
 
     # The third button
     kind, key = entry.kind, entry.key
-    if t.status in ("downloading", "queued"):
+    if t.status in ("downloading", "queued", "waiting"):
         t.button, t.button_url, t.button_style = "Pause", f"/jobs/{job.id}/pause", "dark"
         t.button_title = "Pause: the partial download is kept, and Resume carries on"
     elif t.status == "paused":

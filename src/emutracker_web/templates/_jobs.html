@@ -27,6 +27,7 @@
         {%- if j.state == "running" and f -%}
           {{ human(f.done) }}{% if f.total %} of {{ human(f.total) }}{% endif %}{% if j.files|length > 1 %} · file {{ j.files|length }}{% endif %}
         {%- elif j.state == "queued" -%}Waiting for its turn
+        {%- elif j.state == "waiting" -%}Another copy of Emu Tracker is working on the collection: starts when it has finished
         {%- elif j.state == "paused" -%}Paused · the partial download is kept
         {%- elif j.detail -%}{{ j.detail }}
         {%- elif j.state == "updated" -%}{{ j.files|length }} file{{ "" if j.files|length == 1 else "s" }} · older versions moved to _archive

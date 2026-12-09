@@ -56,13 +56,21 @@
             <tbody>
               {% for r in t.rows %}
               {% set rid = "f-" ~ r.entry.kind ~ "-" ~ r.entry.key %}
-              <tr id="{{ rid }}"{% if r.entry.key == added %} class="just-added"{% endif %}>
+              <tr id="{{ rid }}" class="follow-row{% if r.entry.key == added %} just-added{% endif %}">
                 <td class="col-tick"><input type="checkbox" id="{{ rid }}-on" name="follow" value="{{ r.entry.id }}"{% if r.on %} checked{% endif %}></td>
                 <td class="follow-name">
                   <label for="{{ rid }}-on">{{ r.entry.name }}</label>
                   {% if r.entry.cfg.get("custom") %}<span class="badge badge-custom" title="One of your own entries">CUSTOM</span>{% endif %}
                 </td>
-                <td class="muted small">{{ r.entry.subtitle }}</td>
+                {% set systems = r.entry.cfg.get("systems") or [] %}
+                <td class="follow-sys muted small">
+                  {%- if r.entry.kind == "emulator" and systems|length > 3 -%}
+                  {{ systems[:3]|join(", ") }}
+                  <details class="more"><summary>+{{ systems|length - 3 }} more</summary>{{ systems[3:]|join(", ") }}</details>
+                  {%- else -%}
+                  <span{% if r.entry.kind != "emulator" %} class="follow-about" title="{{ r.entry.subtitle }}"{% endif %}>{{ r.entry.subtitle }}</span>
+                  {%- endif -%}
+                </td>
                 <td data-status>{% if r.tag %}<span class="tag tag-{{ r.status }}"{% if r.tag_title %} title="{{ r.tag_title }}"{% endif %}>{{ r.tag }}</span>{% else %}<span class="muted small" title="Checked once you follow it">–</span>{% endif %}</td>
                 <td>
                   {% if r.entry.nightly_ok %}

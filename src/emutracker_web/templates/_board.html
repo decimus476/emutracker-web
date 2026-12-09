@@ -6,6 +6,7 @@
     <p class="muted">You're not following anything yet. Pick the emulators, launchers and tools you want to keep, and which systems to download them for.</p>
     <a class="btn btn-go btn-link" href="/follow">Choose what to follow</a>
     {% if not follow_saved %}<p class="muted small">Until you choose, this page shows what's already in your collection.</p>{% endif %}
+    {% if not has_token %}<p class="muted small">Tip: add a GitHub token in <a href="/settings#token">Settings</a> so checks don't hit GitHub's hourly limit.</p>{% endif %}
   </div>
   {% elif not b.tiles %}
   <div class="empty panel">
@@ -25,4 +26,5 @@
 {% if oob %}
 {% for key in filters if key != "all" %}{% include "_count.html" %}{% endfor %}
 {% include "_status.html" %}
+{% include "_banners.html" %}
 {% endif %}

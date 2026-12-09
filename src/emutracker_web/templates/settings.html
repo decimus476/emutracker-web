@@ -106,7 +106,10 @@
       {% if auth %}
       <dl class="facts"><div><dt>Username</dt><dd><strong>{{ user }}</strong></dd></div></dl>
       <p class="hint">The username and password are set in the container's settings (EMUTRACKER_WEB_USER and EMUTRACKER_WEB_PASSWORD). Change them there and restart the container.</p>
-      <div class="row"><a class="btn btn-ghost" href="/ask/signout-all" hx-get="/ask/signout-all" hx-target="#modal" hx-swap="innerHTML">Sign out on all devices</a></div>
+      <div class="row">
+        <form method="post" action="/signout"><button type="submit" class="btn btn-dark">Sign out</button></form>
+        <a class="btn btn-ghost" href="/ask/signout-all" hx-get="/ask/signout-all" hx-target="#modal" hx-swap="innerHTML">Sign out on all devices</a>
+      </div>
       {% else %}
       <p class="hint">Signing in is switched off (EMUTRACKER_WEB_AUTH=off in the container's settings): anyone who can reach this page can use it.</p>
       {% endif %}

@@ -6,7 +6,8 @@ what I have" (the files that replace older ones on disk), ondisk.ALL_FILES = eve
 the latest release for the operating systems chosen, or ALL_WITH_EXTRAS (data hoard).
 Two jobs run at once; one job per entry at a time. Each runs Emu Tracker's `process()` inside
 the collection lock, so the command line (or the desktop app) never works on it at the same
-time.
+time. A job that finds the lock taken waits ("waiting") and tries again every BUSY_RETRY
+seconds; the dashboard shows a banner meanwhile (`busy_since`).
 
 `Downloads._job`, `_remap` and `progress_class` are copied from Emu Tracker's desktop app
 (src/emutracker/app/worker.py, Worker._job / _remap, and app/bridge.py, make_progress_cls):
@@ -29,12 +30,16 @@ from . import ondisk, plans
 
 FRESH_FOR_DOWNLOAD = 3600        # a cached release older than this is checked again first
 KEEP_FINISHED = 50               # finished jobs listed (the oldest go first)
-ACTIVE = ("queued", "running", "paused")
+BUSY_RETRY = 30                  # seconds between tries while another copy has the collection
+ACTIVE = ("queued", "running", "paused", "waiting")
 DONE_OK = ("updated", "up to date", "unpacked", "skipped")
 # state -> (label, colour class) for the page
 STATES = {"queued": "Queued", "running": "Downloading", "updated": "Done", "up to date": "Up to date",
           "unpacked": "Unpacked", "skipped": "Nothing to do", "failed": "Failed",
-          "no disk space": "No disk space", "paused": "Paused", "cancelled": "Cancelled"}
+          "no disk space": "No disk space", "paused": "Paused", "cancelled": "Cancelled",
+          "waiting": "Waiting"}
+WAITING = ("Waiting: another copy of Emu Tracker (the desktop app or the command line) is "
+           "working on the collection. It starts when that has finished.")
 
 
 class JobCancelled(Exception):
@@ -90,6 +95,8 @@ class Downloads:
         self.futures = []
         self.version = 0
         self.log_ready = False
+        self.busy_since = None           # when a job last found the collection busy (None: not now)
+        self.retry_after = BUSY_RETRY
 
     # -- reading --
     def changed(self):
@@ -153,6 +160,10 @@ class Downloads:
                 self.discard_partial(job_id)
                 self._set(job, "cancelled", "")
             return True
+        if job.state == "waiting":               # between tries: nothing is running to stop
+            self._set(job, "paused" if how == "pause" else "cancelled", "")
+            self._settle_busy()
+            return True
         self.flags[job_id] = how
         job.stopping = how
         self.changed()
@@ -167,6 +178,23 @@ class Downloads:
         with self.lock:
             self.jobs.pop(job_id, None)
         return self.enqueue(job.entry, job.nightly, job.names, job.label, job.exact)
+
+    def _try_again(self, job_id):
+        """A waiting job's next try (from a timer)."""
+        job = self.get(job_id)
+        if job is None or job.state != "waiting":
+            return                               # paused, cancelled or cleared meanwhile
+        with self.lock:
+            self.futures = [f for f in self.futures if not f.done()]
+            self.futures.append(self.pool.submit(self._job, job_id, job.entry, job.nightly,
+                                                 job.names, job.exact))
+
+    def _settle_busy(self):
+        """No job waits for the collection any more: the banner goes."""
+        with self.lock:
+            if not any(j.state == "waiting" for j in self.jobs.values()):
+                self.busy_since = None
+                self.version += 1
 
     def clear_finished(self):
         with self.lock:
@@ -216,10 +244,16 @@ class Downloads:
         with self.lock:
             lock = self.entry_locks.setdefault(entry.id, threading.Lock())
         with lock:
-            if self.flags.get(job_id):               # paused / cancelled while queued
-                self._set(job, "paused" if self.flags[job_id] == "pause" else "cancelled", "")
+            if job is None or job.state in ("paused", "cancelled"):   # stopped while waiting
                 return
-            self._set(job, "running", "")
+            if self.flags.get(job_id):               # paused / cancelled while queued
+                self._set(job, "paused" if self.flags.pop(job_id) == "pause" else "cancelled", "")
+                self._settle_busy()
+                return
+            was_waiting = job.state == "waiting"
+            with self.lock:
+                job.state, job.detail = "running", ""
+                self.version += 1
             root, status, err = self.backend.root, "failed", ""
             busy = False                         # another copy has the collection: not the source's fault
             try:
@@ -259,6 +293,9 @@ class Downloads:
                     print(f"\n== {entry.name}: {'unpacking' if exact else 'downloading'} {len(names)} file(s) ==")
                     # (files you already have that are current are skipped by process())
                     with T.COLLECTION_LOCK.hold(root):      # T.FolderBusy if the command line is busy here
+                        if was_waiting:
+                            self.activity.add(f"{job.title}: the collection is free again; starting")
+                        self._settle_busy()
                         self._prepare(root)
                         status = T.process(entry.cfg, entry.base(root), T.ALL_OSES, T.LINUX_FORMATS,
                                            nightly, False, False, rel=rel, only=set(names),
@@ -270,6 +307,19 @@ class Downloads:
                 print(f"  !! {entry.name} failed: {err}")
                 T.LOG.error(f"{entry.name}: {err}")
             flag = self.flags.pop(job_id, None)
+            if busy and not flag:                    # wait, and try again later
+                with self.lock:
+                    job.state, job.detail = "waiting", WAITING
+                    if self.busy_since is None:
+                        self.busy_since = time.time()
+                    self.version += 1
+                if not was_waiting:
+                    self.activity.add(f"{job.title}: waiting - another copy of Emu Tracker is "
+                                      f"working on the collection")
+                timer = threading.Timer(self.retry_after, self._try_again, (job_id,))
+                timer.daemon = True
+                timer.start()
+                return
             if flag:                                 # stopped by you, not the source's fault
                 status, err = ("paused" if flag == "pause" else "cancelled"), ""
                 if flag == "cancel":

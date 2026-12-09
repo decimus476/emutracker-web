@@ -84,7 +84,7 @@ class FollowTest(unittest.TestCase):
 
     @staticmethod
     def row(html, kind, key):
-        m = re.search(rf'<tr id="f-{kind}-{key}">.*?</tr>', html, re.S)
+        m = re.search(rf'<tr id="f-{kind}-{key}"[^>]*>.*?</tr>', html, re.S)
         return m.group(0) if m else ""
 
     # -- the page --
@@ -120,6 +120,17 @@ class FollowTest(unittest.TestCase):
         # nothing is checked from the internet just by showing the page
         self.wait()
         self.assertEqual(self.fetched, [])
+
+    def test_long_system_lists(self):
+        html = self.client.get("/follow").text
+        ares = self.row(html, "emulator", "ares")
+        systems = T.table_for("emulator")["ares"]["systems"]
+        self.assertIn(", ".join(systems[:3]), ares)
+        self.assertIn(f"<summary>+{len(systems) - 3} more</summary>{', '.join(systems[3:])}</details>", ares)
+        self.assertNotIn("<details", self.row(html, "emulator", "cemu"))          # one system
+        self.assertNotIn("follow-about", self.row(html, "emulator", "cemu"))      # never cut
+        tool = self.row(html, "tool", next(iter(T.table_for("tool"))))
+        self.assertIn('class="follow-about"', tool)                               # one line on phones
 
     def test_follow_all_box(self):
         page = self.client.get("/follow").text

@@ -21,14 +21,14 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import (JSONResponse, PlainTextResponse, RedirectResponse, Response,
-                               StreamingResponse)
+from fastapi.responses import (FileResponse, JSONResponse, PlainTextResponse, RedirectResponse,
+                               Response, StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from emutracker import tracker as T
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from . import __version__, dashboard, follow, notes, own, plans, prefs
+from . import __version__, dashboard, files, follow, notes, own, plans, prefs, problems
 from .schedule import Schedule, zone
 from .activity import ActivityLog, Tee
 from .auth import REMEMBER_SECONDS, TRIES, LockOut, SessionStore, password_ok
@@ -516,6 +516,8 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                     followed_any=bool(b.tiles) or bool(backend.followed()),
                     followed_here=bool(backend.followed_entries(kind)),
                     follow_saved=backend.follow_saved(),
+                    banners=problems.current(settings, downloads, checker.store, clock()),
+                    has_token=bool(T.GITHUB.get("token")),
                     **side_context())
 
     def side_context():
@@ -785,6 +787,35 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
             return templates.TemplateResponse(request, "_notes.html", dict(ctx, modal=True))
         return page(request, "notes.html", active=KINDS[kind][0], modal=False,
                     back=KINDS[kind][0], **ctx)
+
+    # -- Downloads as a page of its own (phones: the bottom bar's Downloads) --
+    @app.get("/downloads")
+    def downloads_page(request: Request):
+        return page(request, "downloads.html", active="/downloads", side_page=True, **side_context())
+
+    # -- the Files panel --
+    @app.get("/files/{kind}/{key}")
+    def show_files(request: Request, kind: str, key: str):
+        entry = backend.entry(kind, key)
+        if entry is None:
+            return PlainTextResponse("No such entry.", status_code=404)
+        shown = files.listing(entry, backend.root, settings.data_dir,
+                              prefs.server_paths([settings.data_dir]))
+        ctx = dict(entry=entry, listing=shown, human=plans.human)
+        if request.headers.get("hx-request"):
+            return templates.TemplateResponse(request, "_files.html", dict(ctx, modal=True))
+        return page(request, "files.html", active=KINDS[kind][0], modal=False,
+                    back=KINDS[kind][0], **ctx)
+
+    @app.get("/files/{kind}/{key}/get")
+    def get_file(kind: str, key: str, path: str = ""):
+        """A copy of one file the Files panel lists (only those: see files.find)."""
+        entry = backend.entry(kind, key)
+        found = files.find(entry, backend.root, path) if entry else None
+        if found is None:
+            return PlainTextResponse("That file isn't in the collection (any more).", status_code=404)
+        return FileResponse(found, filename=found.name, media_type="application/octet-stream",
+                            headers={"Cache-Control": "no-store"})
 
     # -- icons --
     @app.get("/icons/{kind}/{key}")

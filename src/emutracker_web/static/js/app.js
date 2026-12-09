@@ -250,6 +250,18 @@
     });
     count();
 
+    // on phones each row is a card: tapping it (not its menu, links or "+N more") ticks it
+    var phone = window.matchMedia("(max-width: 700px)");
+    form.addEventListener("click", function (e) {
+      if (!phone.matches) return;
+      var row = e.target.closest("tr.follow-row");
+      if (!row || e.target.closest("input, select, a, button, label, details")) return;
+      var box = row.querySelector('input[name="follow"]');
+      if (!box) return;
+      box.checked = !box.checked;
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
     form.addEventListener("click", function (e) {
       var tab = e.target.closest("[data-follow-tab]");
       if (!tab) return;
@@ -270,6 +282,33 @@
     var form = document.querySelector("[data-follow-form]");
     if (form) setUpFollow(form);
   });
+
+  // ---- Problem banners: × hides one for this browser session, until the problem changes
+  // (each banner's key changes with it). The board's refreshes redraw them, so hide again.
+  var HIDDEN = "et_hidden_banners";
+  function hiddenBanners() {
+    try { return JSON.parse(sessionStorage.getItem(HIDDEN) || "[]"); } catch (e) { return []; }
+  }
+  function tidyBanners() {
+    var hidden = hiddenBanners();
+    document.querySelectorAll("[data-banner]").forEach(function (b) {
+      b.hidden = hidden.indexOf(b.getAttribute("data-banner")) !== -1;
+      var close = b.querySelector("[data-banner-close]");
+      if (close) close.hidden = false;
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var close = e.target.closest("[data-banner-close]");
+    if (!close) return;
+    var banner = close.closest("[data-banner]");
+    var hidden = hiddenBanners();
+    hidden.push(banner.getAttribute("data-banner"));
+    try { sessionStorage.setItem(HIDDEN, JSON.stringify(hidden.slice(-20))); } catch (err) { /* private mode */ }
+    banner.hidden = true;
+  });
+  document.addEventListener("DOMContentLoaded", tidyBanners);
+  document.addEventListener("htmx:afterSettle", tidyBanners);
+  document.addEventListener("htmx:oobAfterSwap", tidyBanners);
 
   // ---- Settings ----
   // Its fields are spread over the cards (form="settings-form"), so changes are noticed on

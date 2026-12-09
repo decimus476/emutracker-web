@@ -53,7 +53,9 @@ class Fetcher:
         return answer if answer is not None else release()
 
 
-class DashboardTest(unittest.TestCase):
+class CollectionCase(unittest.TestCase):
+    """A throwaway collection and config, release checks faked, and helpers (no tests)."""
+
     def setUp(self):
         folder = _env.temp_dir()
         self.data, self.config = folder / "data", folder / "config"
@@ -120,6 +122,8 @@ class DashboardTest(unittest.TestCase):
         self.wait()
         return self.board()
 
+
+class DashboardTest(CollectionCase):
     # -- what you follow --
     def test_follows_what_is_on_disk(self):
         self.have("pcsx2", stable={"Windows/pcsx2-v1.0.7z": "v1.0"})

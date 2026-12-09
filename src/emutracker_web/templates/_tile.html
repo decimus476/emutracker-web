@@ -27,7 +27,8 @@
     {% else %}
     <button type="button" class="btn btn-off" disabled title="No release notes or release page known">Notes</button>
     {% endif %}
-    <button type="button" class="btn btn-dark" disabled title="The Files panel arrives in build step 7">Files</button>
+    <a class="btn btn-dark" href="/files/{{ e.kind }}/{{ e.key }}" hx-get="/files/{{ e.kind }}/{{ e.key }}"
+       hx-target="#modal" hx-swap="innerHTML" title="Where its files are, and copies of them">Files</a>
     {% if t.button_on and t.button_asks %}
     <a class="btn btn-{{ t.button_style }}" href="{{ t.button_url }}" hx-get="{{ t.button_url }}"
        hx-target="#modal" hx-swap="innerHTML" title="{{ t.button_title }}">{{ t.button }}</a>

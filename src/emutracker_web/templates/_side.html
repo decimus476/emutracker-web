@@ -1,0 +1,10 @@
+<aside class="side panel{% if side_page %} side-page{% endif %}" aria-label="Downloads and activity" data-live>
+  <div class="side-tabs" role="tablist">
+    <button type="button" role="tab" class="side-tab" data-side-tab="jobs" aria-selected="true"
+            aria-controls="jobs">{{ "Queue" if side_page else "Downloads" }}<span id="jobs-count">{% if active_jobs %} ({{ active_jobs }}){% endif %}</span></button>
+    <button type="button" role="tab" class="side-tab" data-side-tab="activity" aria-selected="false"
+            aria-controls="activity">Activity log</button>
+  </div>
+  <div id="jobs" class="side-body" role="tabpanel">{% include "_jobs.html" %}</div>
+  <div id="activity" class="side-body side-log" role="tabpanel" hidden>{% include "_activity.html" %}</div>
+</aside>

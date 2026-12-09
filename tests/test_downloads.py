@@ -340,23 +340,75 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(self.jobs()[0].state, "updated")
         self.assertNotIn(">Failed<", self.client.get("/", headers=BOARD).text)
 
-    def test_collection_busy(self):
+    def busy_lock(self):
+        """T.COLLECTION_LOCK.hold raising FolderBusy until self.lock_free is set."""
+        self.lock_free = False
+        real = T.COLLECTION_LOCK.hold
+
+        @__import__("contextlib").contextmanager
+        def hold(root):
+            if not self.lock_free:
+                raise T.FolderBusy()
+            with real(root):
+                yield
+        p = mock.patch.object(T.COLLECTION_LOCK, "hold", hold)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def until(self, test, timeout=5):
+        end = time.time() + timeout
+        while not test() and time.time() < end:
+            time.sleep(0.02)
+        self.assertTrue(test())
+
+    def test_collection_busy_waits(self):
         self.have()
         self.start()
         self.checked()
-
-        @__import__("contextlib").contextmanager
-        def busy(root):
-            raise T.FolderBusy()
-            yield
-        with mock.patch.object(T.COLLECTION_LOCK, "hold", busy):
-            self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
-            self.wait()
+        downloads = self.app.state.downloads
+        downloads.retry_after = 0.2
+        self.busy_lock()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.wait()
         job = self.jobs()[0]
-        self.assertEqual(job.state, "failed")
+        self.assertEqual(job.state, "waiting")
         self.assertIn("another copy of Emu Tracker", job.detail)
         self.assertEqual(self.fake.calls, [])
         self.assertFalse((self.data / "emulators" / "source_status.json").exists())   # not the source's fault
+        page = self.client.get("/").text
+        self.assertIn("Another copy of Emu Tracker is working on the collection", page)    # the banner
+        self.assertIn('class="tag tag-waiting"', page)
+        # still busy at the next try; then free: it downloads, and the banner goes
+        time.sleep(0.3)
+        self.assertEqual(job.state, "waiting")
+        self.lock_free = True
+        self.until(lambda: self.jobs()[0].state == "updated")
+        self.assertIsNone(downloads.busy_since)
+        self.assertNotIn("Another copy of Emu Tracker is working", self.client.get("/").text)
+
+    def test_pause_and_cancel_while_waiting(self):
+        self.have()
+        self.start()
+        self.checked()
+        self.app.state.downloads.retry_after = 0.2
+        self.busy_lock()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.wait()
+        job = self.jobs()[0]
+        self.client.post(f"/jobs/{job.id}/pause", headers=ORIGIN)
+        self.assertEqual(job.state, "paused")
+        self.lock_free = True
+        time.sleep(0.4)                                  # its next try doesn't start it again
+        self.assertEqual(job.state, "paused")
+        self.assertEqual(self.fake.calls, [])
+        self.assertIsNone(self.app.state.downloads.busy_since)
+        self.lock_free = False
+        self.client.post(f"/jobs/{job.id}/resume", headers=ORIGIN)
+        self.wait()
+        job = self.jobs()[0]
+        self.assertEqual(job.state, "waiting")
+        self.client.post(f"/jobs/{job.id}/cancel", headers=ORIGIN)
+        self.assertEqual(job.state, "cancelled")
 
     # -- the Downloads column, live --
     def test_clear_finished(self):

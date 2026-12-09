@@ -232,6 +232,12 @@ class SettingsTest(unittest.TestCase):
         self.assertIn("No project has more than 3 old versions", self.client.get("/ask/trim", headers=HX).text)
 
     # -- the account --
+    def test_sign_out_in_account(self):
+        page = self.client.get("/settings").text
+        account = page[page.index('aria-labelledby="h-account"'):]
+        self.assertIn('<form method="post" action="/signout"><button type="submit" class="btn btn-dark">Sign out</button></form>', account)
+        self.assertIn('class="topbar-signout"', page)           # still in the top bar (hidden on phones)
+
     def test_sign_out_everywhere(self):
         other = TestClient(self.app, base_url="http://testserver", follow_redirects=False)
         other.post("/signin", data={"username": "admin", "password": "secret"}, headers=ORIGIN)

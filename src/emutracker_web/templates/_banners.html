@@ -1,0 +1,13 @@
+<div id="banners" class="banners"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for n in banners %}
+  <div class="banner banner-{{ n.tone }}" role="alert" data-banner="{{ n.key }}">
+    <span class="banner-mark" aria-hidden="true">!</span>
+    <div class="banner-text">
+      <strong>{{ n.title }}</strong>
+      <span>{{ n.text }}</span>
+    </div>
+    {% if n.action %}<a class="banner-action" href="{{ n.href or page_url }}">{{ n.action }}</a>{% endif %}
+    <button type="button" class="banner-close" data-banner-close aria-label="Hide this until something changes" hidden>×</button>
+  </div>
+  {% endfor %}
+</div>

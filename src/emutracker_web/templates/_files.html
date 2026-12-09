@@ -1,0 +1,47 @@
+{% macro rows(list) %}
+<ul class="files-list">
+  {% for f in list %}
+  <li>
+    <span class="files-name">{{ f.name }}{% if f.folder %} <span class="muted">(unpacked folder)</span>{% endif %}</span>
+    <span class="files-size">{{ human(f.size) }}</span>
+    {% if f.folder %}
+    <span class="files-get"></span>
+    {% else %}
+    <a class="btn btn-ghost files-get" href="/files/{{ entry.kind }}/{{ entry.key }}/get?path={{ f.path|urlencode }}" download
+       title="Save a copy of {{ f.name }} to this computer">Download</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<div class="files">
+  <div class="files-head">
+    <h2 class="files-title">{{ entry.name }} files</h2>
+    {% if modal %}<form method="dialog"><button class="close" aria-label="Close">×</button></form>{% endif %}
+  </div>
+  <div class="files-body">
+  <div class="files-where">
+    <span class="files-label">In your collection</span>
+    <code>{{ listing.where }}</code>
+    {% if listing.on_server %}<span class="files-label">On the server: <code>{{ listing.on_server }}</code></span>{% endif %}
+  </div>
+  {% if listing.empty %}
+  <p class="muted">{% if listing.exists %}No files from Emu Tracker in this folder yet.{% else %}Nothing downloaded yet: the folder is made with the first download.{% endif %}</p>
+  {% endif %}
+  {% for label, list in listing.current %}
+  <h3 class="files-heading">{{ label }}{% if list[0].version %} · <span>{{ list[0].version }}</span>{% endif %}</h3>
+  {{ rows(list) }}
+  {% endfor %}
+  {% if listing.older %}
+  <h3 class="files-heading">Older versions (_archive)</h3>
+  {% for version, list in listing.older %}
+  <p class="files-version">{{ version }}</p>
+  {{ rows(list) }}
+  {% endfor %}
+  {% endif %}
+  {% if not listing.empty %}<p class="hint">Download saves a copy to this computer. The files on the server aren't changed.</p>{% endif %}
+  </div>
+  {% if modal %}
+  <form method="dialog" class="notes-foot"><button class="btn btn-dark">Close</button></form>
+  {% endif %}
+</div>

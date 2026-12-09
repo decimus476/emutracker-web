@@ -120,7 +120,7 @@ Downloads.
     its own screen, with a bottom tab bar.
   - **Notes** opens a window like the app's: name, version and release date, "Project:" with a
     link to the project page, the release notes (Stable / Nightly tabs when following both).
-  - **Files** opens a side panel: where the files are in the collection (`emulators/PCSX2`), and
+  - **Files** opens a window like Notes (changed from a side panel on 2026-12-08): where the files are in the collection (`emulators/PCSX2`), and
     each current and archived file with Download (to this computer). No network path or Copy
     path (decided 2026-12-08: the owner knows where the share is).
   - **Cancel** on a download asks first, with Keep downloading / Pause instead / Cancel download.
@@ -207,7 +207,14 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
         a token set in the container (`EMUTRACKER_GITHUB_TOKEN`) is only reported. The theme
         here is everyone's default; the top bar's button changes it for one browser.
   - [ ] **7. The rest of the design:** Files panel, problem banners, first-start view, phone
-        layout, a dark-mode pass over every screen.
+        layout, a dark-mode pass over every screen. Built 2026-12-09, waiting to be tried:
+        Files opens a window like Notes (only files it lists can be downloaded); banners for a
+        missing or read-only collection folder, a collection that isn't a volume (in a
+        container), another copy holding the collection lock (downloads now wait and retry
+        every 30 s instead of failing) and GitHub's hourly limit, each hidden with × until it
+        changes; the welcome panel's token tip; below 900 px a bottom bar (Library /
+        Downloads / Follow / Settings), Downloads as a page of its own (`/downloads`) and an
+        Emulators / Launchers / Tools switch; Sign out moves to Settings > Account on phones.
         - Follow page (agreed 2026-12-08, after trying step 4 on a phone): the systems column
           shows up to three systems then "+N more", which opens the full list in place
           (`<details>`, no script), on every screen size, as the mock-up's "Multi-system (25)"

@@ -4,6 +4,12 @@
 {% include "_topbar.html" %}
 <main class="page dash">
   <section class="dash-main">
+    <nav class="kind-switch" aria-label="Kind of project">
+      {% for href, label in tabs[:3] %}
+      <a href="{{ href }}"{% if href == active %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    {% include "_banners.html" %}
     <div class="strip panel">
       {% include "_status.html" %}
       {% if followed_here %}
@@ -18,9 +24,13 @@
       {% else %}
       <button type="button" class="btn btn-go" disabled title="Follow something first">Update all</button>
       {% endif %}
+      {% if followed_any %}
       <form method="post" action="/check" hx-post="/check" hx-include="#controls" hx-target="#board" hx-swap="outerHTML">
         <button type="submit" class="btn btn-check" title="Check every entry you follow for a new release">Check now</button>
       </form>
+      {% else %}
+      <button type="button" class="btn btn-check" disabled title="Follow something first">Check now</button>
+      {% endif %}
     </div>
 
     <form id="controls" class="controls" role="search" method="get" action="{{ page_url }}"
@@ -48,16 +58,7 @@
     {% include "_board.html" %}
   </section>
 
-  <aside class="side panel" aria-label="Downloads and activity" data-live>
-    <div class="side-tabs" role="tablist">
-      <button type="button" role="tab" class="side-tab" data-side-tab="jobs" aria-selected="true"
-              aria-controls="jobs">Downloads<span id="jobs-count">{% if active_jobs %} ({{ active_jobs }}){% endif %}</span></button>
-      <button type="button" role="tab" class="side-tab" data-side-tab="activity" aria-selected="false"
-              aria-controls="activity">Activity log</button>
-    </div>
-    <div id="jobs" class="side-body" role="tabpanel">{% include "_jobs.html" %}</div>
-    <div id="activity" class="side-body side-log" role="tabpanel" hidden>{% include "_activity.html" %}</div>
-  </aside>
+  {% include "_side.html" %}
 </main>
 <dialog id="modal" class="modal"></dialog>
 {% endblock %}

@@ -119,25 +119,36 @@ def _unescape(text):
     return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text)
 
 
-def server_paths(folders, mountinfo=None):
-    """{folder: the same folder on the server} for the folders that are mounted from Unraid's
-    shares: Docker doesn't tell a container the server's side of a volume, but Linux lists
-    which folder of a file system is mounted where (/proc/self/mountinfo), and Unraid's
-    shares are one file system ("shfs") at /mnt/user. Other setups: nothing (no guessing)."""
+def _mounts(mountinfo=None):
+    """[(root in its file system, mount point, file system type)] from /proc/self/mountinfo."""
     if mountinfo is None:
         try:
             with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
                 mountinfo = f.read()
         except OSError:
-            return {}
-    wanted = {str(f).rstrip("/") or "/": str(f) for f in folders}
-    found = {}
+            return []
+    out = []
     for line in mountinfo.splitlines():
         fields = line.split()
         if " - " not in line or len(fields) < 5:
             continue
-        fstype = line.split(" - ", 1)[1].split()[0]
-        root, point = _unescape(fields[3]), _unescape(fields[4])
+        out.append((_unescape(fields[3]), _unescape(fields[4]), line.split(" - ", 1)[1].split()[0]))
+    return out
+
+
+def mount_points(mountinfo=None):
+    """The folders something is mounted at (a volume, in a container)."""
+    return {point for _, point, _ in _mounts(mountinfo)}
+
+
+def server_paths(folders, mountinfo=None):
+    """{folder: the same folder on the server} for the folders that are mounted from Unraid's
+    shares: Docker doesn't tell a container the server's side of a volume, but Linux lists
+    which folder of a file system is mounted where (/proc/self/mountinfo), and Unraid's
+    shares are one file system ("shfs") at /mnt/user. Other setups: nothing (no guessing)."""
+    wanted = {str(f).rstrip("/") or "/": str(f) for f in folders}
+    found = {}
+    for root, point, fstype in _mounts(mountinfo):
         if point in wanted and fstype == "fuse.shfs" and root.startswith("/"):
             found[wanted[point]] = UNRAID_SHARES + (root if root != "/" else "")
     return found
