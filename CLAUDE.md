@@ -62,7 +62,8 @@ setup).
 
 ## Conventions
 
-- Text in the page and docs: plain, friendly English, British spelling ("colour", "licence").
+- Text in the page and docs: plain, friendly English, British spelling ("colour", "licence"),
+  except "License" in the README (as GitHub spells it).
 - Nothing is loaded from other websites (no CDN fonts or scripts); the page has a strict
   Content-Security-Policy (`default-src 'self'`), so no inline scripts or `style=` attributes
   set by script, and no `on...=` handlers: put behaviour in `static/js/app.js`.

@@ -226,7 +226,7 @@ The dashboard shows a banner when:
 The container's log (Unraid: the container's icon > **Logs**) and the page's **Activity log**
 show what happened.
 
-## Licence
+## License
 
 GPL-3.0-or-later. Russo One font: SIL Open Font License (`src/emutracker_web/static/fonts/OFL.txt`).
 htmx: Zero-Clause BSD. markdown-it-py (release notes): MIT.
