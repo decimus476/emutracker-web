@@ -12,11 +12,12 @@ from emutracker import tracker as T
 
 from .backend import CHANNELS, COLLECTIONS, KINDS
 
-FORMAT_LABELS = {"appimage": "AppImage", "deb": ".deb", "rpm": ".rpm", "flatpak": "Flatpak",
-                 "archive": "Archives"}
+FORMAT_LABELS = {"appimage": "AppImage", "deb": ".deb", "rpm": ".rpm", "arch": "Arch packages",
+                 "flatpak": "Flatpak", "archive": "Archives"}
 FORMAT_HELP = {"appimage": "One portable file that runs on most distros",
                "deb": "Packages for Debian, Ubuntu, Mint…",
                "rpm": "Packages for Fedora, openSUSE…",
+               "arch": "Packages for Arch, CachyOS, EndeavourOS, Manjaro… (.pkg.tar.zst)",
                "flatpak": "Flathub installers (.flatpakref)",
                "archive": "tar / zip archives and plain programs (portable builds)"}
 CPU_LABELS = {"x64": "x86-64", "arm64": "ARM64", "x86": "x86 32-bit", "arm32": "ARM 32-bit"}
@@ -108,6 +109,7 @@ def from_form(backend, form) -> Choices:
 
 def save(backend, choices: Choices):
     backend.save_webui(follow=choices.follow, oses=choices.oses, formats=choices.formats,
+                       formats_known=list(T.LINUX_FORMATS),   # the types there were (T.saved_formats)
                        cpu=choices.cpu, collection=choices.collection, keep_old=choices.keep_old)
 
 

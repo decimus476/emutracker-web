@@ -247,3 +247,5 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
 - [x] **0.1.1** (2026-12-09): fixes from the code review (trim and downloads take turns, `*`
   refused as a trusted proxy, the online list daily, a new password ends sessions, the busy
   banner), on Emu Tracker 1.9.1.
+- [x] **0.2.0** (2026-12-10): on Emu Tracker 1.10.0: **Arch packages** as a Linux format on the
+  Follow page (saved choices of every format get it), and the 35 entries added to the list.

@@ -217,6 +217,20 @@ class FollowTest(unittest.TestCase):
         s = self.app.state.backend.download_settings()
         self.assertEqual((s["formats"], s["cpu"], s["keep_old"]), (["appimage", "archive"], ["x64"], 5))
 
+    def test_linux_types_saved_before_arch_packages(self):
+        """webui.json from before Arch packages (Emu Tracker 1.10.0): every type ticked gets
+        them too; a narrowed choice, or one saved knowing them, stays as it was."""
+        backend = self.app.state.backend
+        before = ["appimage", "deb", "rpm", "flatpak", "archive"]
+        backend.save_webui(formats=before)
+        self.assertIn("arch", backend.download_settings()["formats"])
+        backend.save_webui(formats=["appimage"])
+        self.assertEqual(backend.download_settings()["formats"], ["appimage"])
+        backend.save_webui(formats=before, formats_known=list(T.LINUX_FORMATS))
+        self.assertNotIn("arch", backend.download_settings()["formats"])
+        self.assertIn('value="arch"', self.client.get("/follow").text)
+        self.assertIn("Arch packages", self.client.get("/follow").text)
+
     def test_nothing_followed_is_a_choice(self):
         self.have("pcsx2")
         self.save(self.form([]))

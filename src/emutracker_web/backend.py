@@ -92,8 +92,8 @@ class Backend:
         data, s = self.webui(), dict(DOWNLOAD_DEFAULTS)
         if isinstance(data.get("oses"), list):
             s["oses"] = [o for o in T.ALL_OSES if o in data["oses"]]
-        if isinstance(data.get("formats"), list):
-            s["formats"] = [f for f in T.LINUX_FORMATS if f in data["formats"]]
+        if isinstance(data.get("formats"), list):     # a choice of every type gets types added since
+            s["formats"] = T.saved_formats(data["formats"], data.get("formats_known"))
         if isinstance(data.get("cpu"), list) and any(c in T.CPU_TYPES for c in data["cpu"]):
             s["cpu"] = [c for c in T.CPU_TYPES if c in data["cpu"]]
         if isinstance(data.get("keep_old"), int) and not isinstance(data["keep_old"], bool) \

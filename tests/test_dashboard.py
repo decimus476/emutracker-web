@@ -328,7 +328,8 @@ class DashboardTest(CollectionCase):
         self.assertEqual(found("psx"), found("ps1"))
         self.assertIn("duckstation", found("ps1"))
         self.assertIn("project64", found("n64"))
-        self.assertEqual(found("gc"), {"dolphin"})
+        self.assertIn("dolphin", found("gc"))                         # GameCube (others emulate it too)
+        self.assertNotIn("pcsx2", found("gc"))
         self.assertNotIn("hades", found("gb"))                         # a code isn't a prefix: gb isn't gba
         self.assertIn("hades", found("gba"))
         self.assertEqual(found("ps2 pcsx"), {"pcsx2"})
