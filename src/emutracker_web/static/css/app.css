@@ -164,6 +164,8 @@ code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 0.92
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .topbar-end form { margin: 0; }
 .signed-in { font-size: 13px; color: var(--accent); }
+.release-notes .panel { margin-bottom: 16px; }
+.howto { margin: 8px 0 0; padding-left: 20px; line-height: 1.7; }
 .signed-in strong { color: var(--bar-ink); }
 
 .icon-btn {
@@ -251,6 +253,7 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
 .btn-dark { background: var(--btn); border-color: var(--btn-edge); color: var(--btn-ink); }
 .btn-go { background: var(--green); border-color: var(--green-edge); color: #ffffff; }
 .btn-go:disabled { opacity: 0.55; }
+.btn-newversion { background: var(--purple); border-color: var(--purple); color: #ffffff; white-space: nowrap; gap: 0.35em; }
 .btn-primary:disabled { opacity: 0.55; }
 .btn-check { background: var(--check); border-color: var(--check-edge); color: #ffffff; }
 .btn-update { background: var(--update); border-color: var(--update-edge); color: var(--on-yellow); }
@@ -539,6 +542,7 @@ a.btn, .btn-link { display: inline-flex; align-items: center; justify-content: c
   .brand-name { font-size: 20px; }
   .brand-tag { display: none; }
   .signed-in { display: none; }
+  .newversion-word { display: none; }
   .page { padding: 14px; }
 }
 

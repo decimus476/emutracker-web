@@ -36,6 +36,7 @@ from .backend import KINDS, Backend, channels_of
 from .icons import Icons
 from .jobs import Busy, Downloads
 from .releases import Checker, ReleaseStore
+from .updates import Updates, releases_page
 
 HERE = Path(__file__).resolve().parent
 COOKIE = "et_session"
@@ -111,6 +112,8 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     own_checks = own.Checks(clock)
     sched = Schedule(backend, checker, downloads, activity, clock)
     token = prefs.Token(clock)
+    updates = Updates(clock, report=activity.add)
+    sched.updates = updates
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.lockout = lockout
@@ -118,13 +121,14 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     app.state.activity, app.state.downloads = activity, downloads
     app.state.own_checks = own_checks
     app.state.schedule, app.state.token = sched, token
+    app.state.updates = updates
     app.state.live_seconds = LIVE_SECONDS
     templates.env.globals["human"] = plans.human
     if background:
         # what Emu Tracker prints (checks, downloads) also goes to the activity log
         sys.stdout = Tee(activity, sys.__stdout__)
         activity.add(f"Emu Tracker web {__version__} started")
-        threading.Thread(target=_start_up, args=(backend, checker), name="start-up",
+        threading.Thread(target=_start_up, args=(backend, checker, updates), name="start-up",
                          daemon=True).start()
         sched.start_loop()
 
@@ -141,7 +145,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         context.setdefault("user", current_user(request))
         context.update(theme=theme_of(request), version=__version__, auth=settings.auth,
-                       tabs=TABS)
+                       tabs=TABS, new_version=updates.latest())
         return templates.TemplateResponse(request, name, context, status_code=status)
 
     @app.middleware("http")
@@ -399,6 +403,16 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
                     data_dir=str(settings.data_dir), config_dir=str(settings.config_dir),
                     on_server=prefs.server_paths([settings.data_dir, settings.config_dir]),
                     about=prefs.about(backend))
+
+    @app.get("/release-notes")
+    def release_notes(request: Request):
+        """What's new: the versions newer than this one (with how to update the container),
+        then this version's own notes. GitHub's releases, as the daily check last found them."""
+        if updates.releases is None:
+            updates.check(force=True)                # not fetched yet (or failed): try once now
+        return page(request, "release_notes.html", title="Release notes", active="",
+                    newer=updates.newer(), mine=updates.mine(), fetched=updates.releases is not None,
+                    error=updates.error, render=notes.render, releases_page=releases_page)
 
     @app.get("/settings")
     def show_settings(request: Request, saved: str = ""):
@@ -1010,14 +1024,16 @@ def wants_board(request: Request) -> bool:
             and not request.headers.get("hx-history-restore-request"))
 
 
-def _start_up(backend, checker):
+def _start_up(backend, checker, updates=None):
     """A real server's first jobs: the online emulator list (once a day, shared with the
-    command line; the schedule's loop keeps it up to date after that), then the checks that
-    are due and the disk space."""
+    command line; the schedule's loop keeps it up to date after that), a new version of this
+    web UI, then the checks that are due and the disk space."""
     try:
         T.check_online()
     except Exception as e:                       # never stops the server
         log.warning("Couldn't check the online emulator list: %s", e)
+    if updates:
+        updates.check()
     checker.check_stale(backend.followed_entries())
     backend.measure()
 

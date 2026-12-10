@@ -6,6 +6,9 @@
     {% endfor %}
   </nav>
   <div class="topbar-end">
+    {% if new_version %}
+    <a class="btn btn-newversion" href="/release-notes" title="What's new, and how to update"><span aria-hidden="true">⬆</span><span class="newversion-word">New version</span><span>{{ new_version }}</span></a>
+    {% endif %}
     {% include "_themebutton.html" %}
     {% if auth and user %}
     <span class="signed-in">Signed in as <strong>{{ user }}</strong></span>

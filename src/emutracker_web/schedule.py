@@ -67,6 +67,7 @@ class Schedule:
         self.lock = threading.Lock()
         self.running = ""                        # "run" / "trim" while one is going on
         self.path = backend.settings.web_dir / "schedule.json"
+        self.updates = None                      # updates.Updates: new versions of the web UI, daily
 
     # -- what happened --
     def state(self) -> dict:
@@ -128,6 +129,8 @@ class Schedule:
                 log.exception("scheduled run")
             time.sleep(TICK)
             self.refresh_list()
+            if self.updates:
+                self.updates.check()               # once a day; never raises
 
     def refresh_list(self):
         """The online emulator list, once a day (T.check_online keeps the date, shared with

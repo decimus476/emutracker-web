@@ -1,7 +1,8 @@
 # Tests and the image, on GitHub's machines.
 #   pull request                 -> tests, then the image is built and tried (not published)
 #   push to main                 -> the same, then publishes the test image :dev (x86-64, ARM64)
-#   push a tag like v0.1.0       -> publishes the release: :0.1.0 and :latest (x86-64, ARM64)
+#   push a tag like v0.1.0       -> publishes the release: :0.1.0 and :latest (x86-64, ARM64), then
+#                                   a GitHub release with that version's CHANGELOG.md notes
 #                                   (the tag must match __version__ in src/emutracker_web/__init__.py)
 name: Build
 
@@ -98,6 +99,8 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           grep -q "__version__ = \"$version\"" src/emutracker_web/__init__.py \
             || { echo "The tag doesn't match __version__"; exit 1; }
+          python3 scripts/changelog.py notes "$version" > /dev/null \
+            || { echo "CHANGELOG.md has no notes for $version (scripts/changelog.py release $version)"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub's container registry
@@ -131,3 +134,20 @@ jobs:
           push: true
           tags: ${{ env.IMAGE }}:dev
           cache-from: type=gha
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: docker
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write                # creating the release
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the release (its text is this version's section of CHANGELOG.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/changelog.py notes "${GITHUB_REF_NAME#v}" > release-notes.md
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Emu Tracker web ${GITHUB_REF_NAME#v}" --notes-file release-notes.md

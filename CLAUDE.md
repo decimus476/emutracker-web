@@ -37,6 +37,7 @@ setup).
 | `src/emutracker_web/activity.py` | `ActivityLog` (the last 1,000 lines) and `Tee`, which copies the backend's printed output into it (not the web server's request lines). |
 | `src/emutracker_web/dashboard.py` | What each tile shows (its status, versions, buttons), the filters and search, the status strip. |
 | `src/emutracker_web/icons.py` | Icons fetched in the background, cached in `/config/web/icons`; only real pictures are served. |
+| `src/emutracker_web/updates.py` | `Updates`: new versions of this web UI, from its GitHub releases (`T.app_releases`, one request at start-up and then daily from the schedule's loop; `EMUTRACKER_WEB_REPO` overrides the repository). `new_version` in every page (the top bar's **New version** link, purple like the desktop app's); `/release-notes` (`release_notes.html`): what's new since your version, how to update the container, your version's notes. |
 | `src/emutracker_web/notes.py` | Release notes as safe HTML (`markdown-it-py`, no raw HTML, safe links only). |
 | `src/emutracker_web/entry.py`, `ondisk.py` | Copied from Emu Tracker's desktop app (see below). |
 | `src/emutracker_web/templates/` | Jinja2 pages: `base.html`, `_topbar.html`, `dashboard.html` (with `_board.html`, `_tile.html`: htmx swaps `#board` alone for searches, filters and the refresh while checking), `_jobs.html` and `_activity.html` (the side column, refreshed through `/events`), `_ask.html` (questions before Update all, Download, Cancel, Delete; `rows` for a short table, `no_url` for a Cancel that goes back to another window, buttons with `left` / `close: False`; `ask.html` without htmx), `follow.html` (one form holding all three tables; the tabs only show one), `settings.html` (the cards; the fields saved with Save join one form through `form="settings-form"`, as the token and the buttons have forms of their own), `_own.html` (the Add your own window, which replaces itself as the check goes on; `own.html` without htmx), `_notes.html` (the Notes window, or a page of its own without htmx), `_files.html` (the Files window; `files.html` without htmx), `_banners.html` (redrawn out of band with the board), `_side.html` (Downloads / Activity log: the dashboard's side column, and `downloads.html`, the phones' Downloads page). Below 900 px the top bar's tabs give way to `.bottombar` (in `_topbar.html`) and the dashboard's `.kind-switch`. |
@@ -44,7 +45,8 @@ setup).
 | `docker/` | `Dockerfile` (`FROM ghcr.io/decimus476/emutracker:<version>`), `entrypoint.sh`, `compose.yaml`. The Unraid template lives in `decimus476/unraid-templates` (`templates/emutracker-web.xml`, with Community Applications' `ca_profile.xml`): it, `compose.yaml` and the README's set-up and reverse-proxy parts describe the same settings, so keep them in step with `settings.py`. |
 | `requirements.txt`, `requirements-dev.txt` | Pinned packages for the image / for the tests. |
 | `tests/` | `unittest` tests (`tests/_env.py` is imported first by every test module: throwaway folders and settings). |
-| `.github/workflows/build.yml` | Tests, image build and smoke test on every push; a `v*` tag publishes the image. |
+| `CHANGELOG.md`, `scripts/changelog.py` | What's new in each version (new work under "Unreleased"). The release's GitHub text is its section (`scripts/changelog.py notes X.Y.Z`); the web UI shows it. |
+| `.github/workflows/build.yml` | Tests, image build and smoke test on every push; a `v*` tag publishes the image (only if CHANGELOG.md has notes for it), then a GitHub release with those notes. |
 
 ## Running and testing
 
@@ -95,6 +97,8 @@ the originals (Emu Tracker's CLAUDE.md lists the same):
   `T.process` and `T.download_part` call, pause and cancel).
 - `ondisk.py`, `entry.py` (as they are, only the import of the backend changed).
 - `notes.py`: `_html_to_markdown`, `notes_markdown` (in `notes.py`).
+- `packaging/changelog.py` (the repository's own, not the app's): `scripts/changelog.py`, with
+  only the usage text changed.
 
 ## Working with the maintainer
 
@@ -106,3 +110,8 @@ the originals (Emu Tracker's CLAUDE.md lists the same):
   what was and wasn't tested, and give exact commands to run.
 - Version numbers: patch = fixes; minor = features or settings-file changes; major = breaks existing
   setups.
+- Release notes: add a line under "## Unreleased" in `CHANGELOG.md` with each change users would
+  notice. A release (by hand): `python3 scripts/changelog.py release X.Y.Z` (stops if
+  Unreleased is empty), set `__version__` (and the Dockerfile's `FROM` if Emu Tracker moved),
+  run the tests, commit "Version X.Y.Z", tag `vX.Y.Z`; the maintainer pushes. The workflow
+  creates the GitHub release: don't make it by hand.

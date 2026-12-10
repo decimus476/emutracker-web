@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Release notes · Emu Tracker{% endblock %}
+{% block body %}
+{% include "_topbar.html" %}
+<main class="page release-notes">
+  <div class="page-head">
+    <h1 class="page-title">Release notes</h1>
+    <p class="muted">Emu Tracker web {{ version }}{% if newer %} · version {{ newer[0].version }} is available{% endif %}</p>
+  </div>
+
+  {% if newer %}
+  <section class="panel card" aria-labelledby="h-update">
+    <h2 id="h-update">Updating to {{ newer[0].version }}</h2>
+    <p>A new version is a new image: your settings, what you follow and your downloads stay where they are (in /config and /data).</p>
+    <ul class="howto">
+      <li><strong>Unraid:</strong> the Docker tab, <strong>Check for Updates</strong>, then <strong>apply update</strong> on Emu Tracker web.</li>
+      <li><strong>Docker Compose:</strong> <code>docker compose pull &amp;&amp; docker compose up -d</code> in the folder with compose.yaml.</li>
+      <li><strong>docker run / Podman:</strong> pull <code>ghcr.io/decimus476/emutracker-web:latest</code>, then remove and start the container again with the same settings.</li>
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if not fetched %}
+  <p class="error" role="alert">Couldn't get the release notes from GitHub{% if error %} ({{ error }}){% endif %}. They're also on <a href="{{ releases_page() }}" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+  {% endif %}
+
+  {% for r in newer %}
+  <section class="panel card notes-release" aria-labelledby="h-v{{ loop.index }}">
+    <h2 id="h-v{{ loop.index }}">What's new in {{ r.version }}{% if r.date %} <span class="muted small">· released {{ r.date }}</span>{% endif %}</h2>
+    <div class="markdown">{{ render(r.notes) }}</div>
+    {% if r.url %}<p class="hint"><a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">This release on GitHub</a></p>{% endif %}
+  </section>
+  {% endfor %}
+
+  {% if fetched %}
+  <section class="panel card notes-release" aria-labelledby="h-mine">
+    <h2 id="h-mine">Your version, {{ version }}{% if mine and mine.date %} <span class="muted small">· released {{ mine.date }}</span>{% endif %}</h2>
+    {% if mine %}
+    <div class="markdown">{{ render(mine.notes) }}</div>
+    {% else %}
+    <p class="muted">GitHub has no release {{ version }} (a development build?).</p>
+    {% endif %}
+    <p class="hint"><a href="{{ releases_page() }}" target="_blank" rel="noopener noreferrer">Every release on GitHub</a></p>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

@@ -24,6 +24,9 @@ No VNC or remote desktop: a normal web page, on your phone too.
 - **Files**: see what's in your collection, save a copy to your computer, or delete files.
 - **Your own entries** from GitHub, GitLab, Forgejo / Gitea, SourceForge or direct links.
 - **Data hoard** modes keep every build of everything you follow.
+- **New version** in the top bar when Emu Tracker web has a new release, with its notes and how
+  to update the container (Settings > About > **Release notes** for the version you have; also in
+  [CHANGELOG.md](CHANGELOG.md)).
 
 Images are built for x86-64 and ARM64 (Raspberry Pi 4/5, ARM NAS boxes), with 7-Zip included.
 

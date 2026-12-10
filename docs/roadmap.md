@@ -249,3 +249,8 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
   banner), on Emu Tracker 1.9.1.
 - [x] **0.2.0** (2026-12-10): on Emu Tracker 1.10.0: **Arch packages** as a Linux format on the
   Follow page (saved choices of every format get it), and the 35 entries added to the list.
+- [ ] **0.3.0**: on Emu Tracker 1.11.0 (`T.app_releases`): **New version** in the top bar when
+  this web UI has a new release (checked at start-up and daily; a line in the Activity log), the
+  **Release notes** page (what's new, how to update the container, your version's notes;
+  Settings > About links it), `CHANGELOG.md` and GitHub releases with its notes from the tag build.
+  Waits for the Emu Tracker 1.11.0 image.
