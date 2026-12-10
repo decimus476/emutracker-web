@@ -7,7 +7,7 @@
 # Dependabot proposes newer ones.
 # Folders:  /data    the collection (emulators/, launchers/, tools/)
 #           /config  settings, the GitHub token file and the cache; the web UI's own files in web/
-FROM ghcr.io/decimus476/emutracker:1.10.0
+FROM ghcr.io/decimus476/emutracker:1.11.0
 
 COPY requirements.txt /web/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore -r /web/requirements.txt

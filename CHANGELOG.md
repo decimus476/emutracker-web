@@ -7,8 +7,9 @@ the web UI shows them (the **New version** link in the top bar, Settings > About
 New changes go under "Unreleased"; before tagging a release,
 `python3 scripts/changelog.py release X.Y.Z` turns that heading into the version and date.
 
-## Unreleased
+## 0.3.0 (2026-12-10)
 
+- Built on Emu Tracker 1.11.0.
 - The web UI tells you when a new version is out: **New version** in the top bar, after its
   daily check (and a line in the Activity log). It opens the Release notes page: what's new
   since your version and how to update the container (Unraid, Docker Compose, docker run).
