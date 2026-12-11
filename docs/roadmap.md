@@ -235,14 +235,15 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
           row becomes a compact card: tick + name + status, then the systems line, then the
           channel menu; the whole card toggles the tick; no sideways scrolling. Wide screens
           keep the table.
-  - [ ] **8. Release:** README (including the reverse-proxy setting, with an example for each
+  - [x] **8. Release:** README (including the reverse-proxy setting, with an example for each
         common proxy), `compose.yaml`, Unraid template, the image made public on
         ghcr.io (Package settings > Change visibility), release 0.1.0.
         - [x] README (set-up for Unraid, Compose and `docker run`, the first time, reverse proxy
               with SWAG / Nginx Proxy Manager / Caddy / Traefik examples, banners),
               `docker/compose.yaml`, the Unraid template (2026-12-09; moved to
               `decimus476/unraid-templates` for Community Applications the same day).
-        - [ ] Try the Unraid template on the maintainer's server.
+        - [x] Try the Unraid template on the maintainer's server (2026-12-11: app is currently
+              working as intended).
         - [x] Make the image public on ghcr.io; release 0.1.0 (2026-12-09).
 - [x] **0.1.1** (2026-12-09): fixes from the code review (trim and downloads take turns, `*`
   refused as a trusted proxy, the online list daily, a new password ends sessions, the busy

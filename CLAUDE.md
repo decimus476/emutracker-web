@@ -46,15 +46,17 @@ setup).
 | `requirements.txt`, `requirements-dev.txt` | Pinned packages for the image / for the tests. |
 | `tests/` | `unittest` tests (`tests/_env.py` is imported first by every test module: throwaway folders and settings). |
 | `CHANGELOG.md`, `scripts/changelog.py` | What's new in each version (new work under "Unreleased"). The release's GitHub text is its section (`scripts/changelog.py notes X.Y.Z`); the web UI shows it. |
-| `.github/workflows/build.yml` | Tests, image build and smoke test on every push; a `v*` tag publishes the image (only if CHANGELOG.md has notes for it), then a GitHub release with those notes. |
+| `.github/workflows/build.yml` | Tests, image build and smoke test on every push and pull request. **A push to `main` publishes the test image, `:dev`**; a `v*` tag publishes the release, `:X.Y.Z` and `:latest` (only if CHANGELOG.md has notes for it), then a GitHub release with those notes. |
+| `.github/dependabot.yml` | Pull requests for updates: a new Emu Tracker image (weekly; its tests show whether the web UI still works on it), the Python packages and the workflow's actions (monthly). |
 
 ## Running and testing
 
 - Tests: `python3 -m unittest discover -s tests` (needs `pip install -r requirements.txt -r
-  requirements-dev.txt`, Python 3.11+). Offline, a few seconds, temporary folders. Run them before
+  requirements-dev.txt`, Python 3.11+). Offline, about half a minute, temporary folders. Run them before
   reporting a change, and add a test with a fix where one fits. Steps that use Emu Tracker's
   backend need its source: `EMUTRACKER_CORE_SRC=../emutracker/src` (CI checks out the version the
-  Dockerfile pins).
+  Dockerfile pins). With `uv`, nothing needs installing first:
+  `EMUTRACKER_CORE_SRC=../emutracker/src uv run -q --no-project --python 3.12 --with-requirements requirements.txt --with-requirements requirements-dev.txt python -m unittest discover -s tests`
 - From source: `EMUTRACKER_WEB_PASSWORD=test EMUTRACKER_DATA=/tmp/x/data EMUTRACKER_CONFIG=/tmp/x/config
   PYTHONPATH=src:../emutracker/src python3 -m emutracker_web`, then open http://localhost:8476.
   Always use throwaway folders.
@@ -65,7 +67,8 @@ setup).
 ## Conventions
 
 - Text in the page and docs: plain, friendly English, British spelling ("colour", "licence"),
-  except "License" in the README (as GitHub spells it).
+  except "License" in the README (as GitHub spells it). No em dashes, or spaced en dashes used the
+  same way, in docs, page text or commit messages: use a colon, a comma, brackets or a new sentence.
 - Nothing is loaded from other websites (no CDN fonts or scripts); the page has a strict
   Content-Security-Policy (`default-src 'self'`), so no inline scripts or `style=` attributes
   set by script, and no `on...=` handlers: put behaviour in `static/js/app.js`.
@@ -95,15 +98,19 @@ the originals (Emu Tracker's CLAUDE.md lists the same):
   (in `icons.py`, with the icon rules).
 - `bridge.py`: `make_progress_cls` (`Downloads.progress_class` in `jobs.py`: the methods
   `T.process` and `T.download_part` call, pause and cancel).
-- `ondisk.py`, `entry.py` (as they are, only the import of the backend changed).
+- `entry.py` (as it is, only the import of the backend changed).
+- `ondisk.py` (the same, but without `wanted_names` and its `_CPU_LOCK`, left out on purpose: here
+  "every build" is `plans.wanted_names`. Don't copy them back).
 - `notes.py`: `_html_to_markdown`, `notes_markdown` (in `notes.py`).
 - `packaging/changelog.py` (the repository's own, not the app's): `scripts/changelog.py`, with
   only the usage text changed.
 
 ## Working with the maintainer
 
-- **Ask before committing or pushing.** Make the change, test it, report, then ask.
+- **Ask before committing or pushing.** Make the change, test it, report, then ask. (A push to
+  `main` also updates the `:dev` image.)
 - Commit messages: a short summary line, a blank line, then bullet points of what changed and why.
+  Nothing after them: no `Co-Authored-By` or other AI attribution lines.
 - Commits must use the maintainer's GitHub noreply address (set for this repo:
   `git config user.name decimus476 && git config user.email "181378099+decimus476@users.noreply.github.com"`).
 - Explain things plainly; the maintainer isn't a Python specialist. Test before reporting, say
