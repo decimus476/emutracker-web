@@ -75,6 +75,7 @@ class Job:
     detail: str = ""
     files: dict = field(default_factory=dict)    # file key -> {"name", "total", "done", "ok"}
     stopping: str = ""                           # "pause" / "cancel" asked, not done yet
+    replaced: str = ""                           # what happened to the versions it replaced
 
     @property
     def title(self):
@@ -96,6 +97,12 @@ class Job:
         files = list(self.files.values())
         running = [f for f in files if f["ok"] is None]
         return (running or files or [None])[-1]
+
+
+def _replaced(before, after):
+    """Whether a download retired files: {path: record} on disk before and after it."""
+    return any(p not in after or (after[p].get("version") != r.get("version")
+                                  and after[p].get("sig") != r.get("sig")) for p, r in before.items())
 
 
 class Downloads:
@@ -348,7 +355,7 @@ class Downloads:
                     raise RuntimeError("no download location set")
                 cached = self.checker.store.get(entry.id, nightly)
                 rel = cached and cached["rel"]
-                stale = not rel or self.checker.clock() - cached["fetched"] > FRESH_FOR_DOWNLOAD
+                stale = not rel or cached["error"] or self.checker.clock() - cached["fetched"] > FRESH_FOR_DOWNLOAD
                 if not rel or (stale and not exact) or names is None:
                     rel, err = self.checker.check_now(entry, nightly)
                     if rel is None:
@@ -358,7 +365,7 @@ class Downloads:
                     # then just the newest release - the stable one. Don't keep it twice.
                     st = self.checker.store.get(entry.id, False)
                     stable_rel = (st or {}).get("rel")
-                    if stable_rel is None or self.checker.clock() - st["fetched"] > FRESH_FOR_DOWNLOAD:
+                    if stable_rel is None or st["error"] or self.checker.clock() - st["fetched"] > FRESH_FOR_DOWNLOAD:
                         stable_rel, _ = self.checker.check_now(entry, False)
                     if stable_rel is not None and stable_rel.key == rel.key:
                         print(f"  {entry.name}: the newest {entry.nightly_label} release is the stable one "
@@ -384,9 +391,13 @@ class Downloads:
                             self.activity.add(f"{job.title}: the collection is free again; starting")
                         self._settle_busy()
                         self._prepare(root)
+                        before = ondisk.channel_records(entry, root, nightly)
                         status = T.process(entry.cfg, entry.base(root), T.ALL_OSES, T.LINUX_FORMATS,
                                            nightly, False, False, rel=rel, only=set(names),
                                            progress_cls=self.progress_class(job))
+                        if _replaced(before, ondisk.channel_records(entry, root, nightly)):
+                            job.replaced = ("older versions deleted" if T.POLICY["mode"] == "delete"
+                                            else "older versions moved to _archive")
                     if exact and status == "up to date":
                         status = "unpacked"
             except Exception as e:
@@ -394,6 +405,8 @@ class Downloads:
                 print(f"  !! {entry.name} failed: {err}")
                 T.LOG.error(f"{entry.name}: {err}")
             flag = self.flags.pop(job_id, None)
+            if status in ("updated", "up to date", "unpacked"):
+                flag = None                          # finished before the button took effect
             if busy and not flag:                    # wait, and try again later
                 with self.lock:
                     job.state, job.detail = "waiting", WAITING

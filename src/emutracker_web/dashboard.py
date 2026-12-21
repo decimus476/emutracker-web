@@ -8,7 +8,8 @@ A tile's status, first match wins:
              Resume (the Downloads column has every job)
   checking   no result yet (the first check is running)
   failed     the last check failed, or the last download did (the error is shown on hover);
-             Retry checks again / runs the download again
+             Retry checks again / runs the download again. A failed check doesn't hide an
+             update found before it
   retired / manual   the list says so (no longer available / a manual download)
   update     a newer release replaces files you have: no tag, a yellow Update button
   missing    nothing on disk yet: no tag, a Download button (asks first: every build)
@@ -100,6 +101,7 @@ def make_tile(backend, checker, icons, downloads, entry, channels) -> Tile:
              custom=bool(entry.cfg.get("custom")))
     root = backend.root
     have, outdated, latest, errors, dates, checking = set(), set(), [], [], [], False
+    checked = False                               # a channel whose last check found its release
     for nightly in channels:
         cached = checker.store.get(entry.id, nightly)
         if cached is None:
@@ -117,11 +119,12 @@ def make_tile(backend, checker, icons, downloads, entry, channels) -> Tile:
             latest.append(name + rel.version)
             if rel.date:
                 dates.append(rel.date)
-        elif cached and cached["error"]:
+            checked = checked or not cached["error"]
+        if cached and cached["error"]:            # (the release above is then an earlier check's)
             errors.append(cached["error"])
     t.have = ", ".join(sorted(have)) or "None"
     t.latest = " · ".join(latest) or ("…" if checking else "Unknown")
-    t.latest_title = t.latest
+    t.latest_title = t.latest + (f" (the last check failed: {errors[0]})" if errors and t.rels else "")
     t.has_notes = bool(t.rels) or bool(T.release_page(entry.cfg))
     t.icon = icons.has(entry)
 
@@ -138,7 +141,7 @@ def make_tile(backend, checker, icons, downloads, entry, channels) -> Tile:
         t.status, t.tag_title = "retired", f"No longer available: {entry.cfg['retired']}"
     elif entry.cfg.get("manual"):
         t.status, t.tag_title = "manual", f"Manual download: {entry.cfg['manual']}"
-    elif errors and not t.rels:
+    elif errors and not checked and not outdated:
         t.status, t.tag_title = "failed", errors[0]
     elif job_failed:
         t.status, t.tag_title = "failed", f"The download failed: {job.detail}"

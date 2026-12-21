@@ -34,6 +34,7 @@ class Updates:
         self.error = ""                   # why the last check failed
         self.checked = 0.0
         self.lock = threading.Lock()
+        self.checking = False             # a check started by check_soon is going on
         self._told = ""                   # the newest version the activity log was told about
 
     def check(self, force=False):
@@ -57,6 +58,20 @@ class Updates:
             self._told = newer[0]["version"]
             self.report(f"Emu Tracker web {newer[0]['version']} is available (you have {__version__}): "
                         "see Release notes")
+
+    def check_soon(self):
+        """Check now, in the background (once at a time)."""
+        with self.lock:
+            if self.checking:
+                return
+            self.checking = True
+
+        def work():
+            try:
+                self.check(force=True)
+            finally:
+                self.checking = False
+        threading.Thread(target=work, name="release-notes", daemon=True).start()
 
     def newer(self) -> list:
         """The releases newer than this version, newest first."""

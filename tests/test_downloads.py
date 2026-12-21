@@ -6,6 +6,7 @@ import _env  # noqa: F401  (first: paths and throwaway folders)
 
 import hashlib
 import json
+import os
 import threading
 import time
 import unittest
@@ -17,7 +18,9 @@ from fastapi.testclient import TestClient
 from emutracker import tracker as T
 from emutracker_web import icons as icons_mod
 from emutracker_web import jobs as jobs_mod
+from emutracker_web import ondisk
 from emutracker_web.app import create_app
+from emutracker_web.entry import Entry
 from emutracker_web.settings import Settings
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -158,6 +161,20 @@ class DownloadTest(unittest.TestCase):
         self.assertIn(">Up to date<", html)
         self.assertIn("PCSX2: done", "\n".join(self.app.state.activity.last()))
 
+    def test_update_never_changes_the_cpu_type(self):
+        entry = Entry("emulator", "demo", {"name": "Demo", "source": "github", "repo": "a/b"})
+
+        def update(have, *new):
+            rel = T.Release("2", "k2", [T.Asset(n, "https://example.org/" + n, T.detect_os(n), sig=n) for n in new])
+            os_name = T.detect_os(have)
+            return ondisk.outdated_names(entry, rel, {f"{os_name}/{have}": {"key": "k1", "os": os_name}}, False)
+        x64, arm64 = "emu-2-linux-x86_64.AppImage", "emu-2-linux-aarch64.AppImage"
+        self.assertEqual(update("emu-1-linux-x86_64.AppImage", arm64), set())
+        self.assertEqual(update("emu-1-linux-x86_64.AppImage", arm64, x64), {x64})
+        self.assertEqual(update("emu-1-linux.AppImage", x64), {x64})            # the name didn't say
+        self.assertEqual(update("emu-1-macos-x64.dmg", "emu-2-macos-universal.dmg"),
+                         {"emu-2-macos-universal.dmg"})
+
     def test_update_without_htmx_goes_back(self):
         self.have()
         self.start()
@@ -249,7 +266,94 @@ class DownloadTest(unittest.TestCase):
         self.assertEqual(self.client.get("/ask/download-all/nope").status_code, 404)
         self.assertEqual(self.client.post("/download-all/emulator").status_code, 403)    # origin check
 
+    def test_update_all_leaves_out_retired_entries(self):
+        self.have()
+        self.start()
+        with mock.patch.dict(T.EMULATORS["pcsx2"], {"retired": "gone"}):
+            self.checked()
+            self.client.post("/update-all", headers=ORIGIN)
+            self.wait()
+        self.assertEqual(self.jobs(), [])
+
+    def test_first_download_replaced_nothing(self):
+        self.follow({"emulator:pcsx2": "stable"}, oses=["Windows"])
+        self.start()
+        self.checked()
+        self.client.post("/download/emulator/pcsx2", data={"what": "all"}, headers=ORIGIN)
+        self.wait()
+        self.assertEqual((self.jobs()[0].state, self.jobs()[0].replaced), ("updated", ""))
+        self.assertNotIn("older versions", self.client.get("/").text.split('class="jobs"')[1].split("</ul>")[0])
+
+    def test_older_versions_deleted_says_so(self):
+        self.have()
+        self.follow({"emulator:pcsx2": "stable"}, old_versions="delete")
+        self.start()
+        self.app.state.downloads.backend.download_settings()
+        self.checked()
+        with mock.patch.dict(T.POLICY):
+            self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+            self.wait()
+        self.assertEqual(self.jobs()[0].replaced, "older versions deleted")
+
     # -- pause, resume, cancel --
+    def test_pause_too_late_is_a_finished_download(self):
+        self.have()
+        self.start()
+        self.checked()
+
+        def process(*_a, **_k):
+            self.app.state.downloads.stop(self.jobs()[0].id, "pause")
+            return "updated"
+        with mock.patch.object(T, "process", process):
+            self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+            self.wait()
+        self.assertEqual(self.jobs()[0].state, "updated")
+
+    def test_a_paused_download_doesnt_block_a_trim(self):
+        folder = self.have()
+        archive = folder / "Windows" / "_archive"
+        archive.mkdir()
+        for i in range(3):
+            (archive / f"v0.{i}__app.7z").write_bytes(b"x" * 100)
+            os.utime(archive / f"v0.{i}__app.7z", (1_000_000 + i, 1_000_000 + i))
+        self.follow({"emulator:pcsx2": "stable"}, keep_old=1)
+        self.start()
+        self.checked()
+        self.fake.hold.clear()
+        self.client.post("/download/emulator/pcsx2", headers=ORIGIN)
+        self.assertTrue(self.fake.started.wait(10))
+        job = self.jobs()[0]
+        self.assertIn("Trim old versions later", self.client.get("/ask/trim").text)
+        self.wait_for(lambda: job.files)
+        self.client.post(f"/jobs/{job.id}/pause", headers=ORIGIN)
+        self.fake.hold.set()
+        self.wait()
+        self.assertEqual(job.state, "paused")
+        part = folder / "Windows" / "app-v2.0-windows-x64.7z.part"
+        size = part.stat().st_size
+        self.assertIn("Delete 2 old versions", self.client.get("/ask/trim").text)
+        self.assertEqual(self.client.post("/trim", headers=ORIGIN).status_code, 303)
+        self.wait_for(lambda: not self.app.state.schedule.running)
+        self.assertEqual([p.name for p in archive.glob("*.7z")], ["v0.2__app.7z"])
+        self.assertEqual(part.stat().st_size, size)                  # nothing else was touched
+        self.assertTrue((folder / "Windows" / "app-v1.0-windows-x64.7z").exists())
+        # resumed in the middle of another trim: waits for it, then finishes
+        with self.app.state.downloads.hold():
+            self.client.post(f"/jobs/{job.id}/resume", headers=ORIGIN)
+            new = self.jobs()[0]
+            self.wait_for(lambda: new.state == "waiting")
+            self.assertEqual(len(self.fake.calls), 1)
+        self.wait_for(lambda: new.state == "updated")
+
+    def test_last_scheduled_run_counts_the_updates_started(self):
+        self.have()
+        self.fake.fail = "no luck"                                   # started, but it fails
+        self.start()
+        self.app.state.schedule.run_now(wait=True)
+        self.wait()
+        self.assertEqual(self.jobs()[0].state, "failed")
+        self.assertIn("(1 update started)", self.client.get("/settings").text)
+
     def test_pause_and_resume(self):
         folder = self.have()
         self.start()
@@ -511,6 +615,9 @@ class DownloadTest(unittest.TestCase):
             self.assertEqual(job.detail, jobs_mod.WAITING_TRIM)
             self.assertEqual(self.fake.calls, [])            # nothing downloaded meanwhile
             self.assertIsNone(downloads.busy_since)          # not the "another copy" banner
+            page = self.client.get("/").text
+            self.assertIn("Old versions are being trimmed: starts when that has finished", page)
+            self.assertNotIn("Another copy of Emu Tracker is working", page)
         self.wait_for(lambda: job.state == "updated")
         self.assertEqual((folder / "Windows" / "app-v2.0-windows-x64.7z").read_bytes(), DATA)
 

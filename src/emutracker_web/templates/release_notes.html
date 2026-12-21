@@ -2,7 +2,7 @@
 {% block title %}Release notes · Emu Tracker{% endblock %}
 {% block body %}
 {% include "_topbar.html" %}
-<main class="page release-notes">
+<main class="page release-notes"{% if checking and not fetched %} hx-get="/release-notes" hx-trigger="load delay:2s" hx-select="main" hx-swap="outerHTML"{% endif %}>
   <div class="page-head">
     <h1 class="page-title">Release notes</h1>
     <p class="muted">Emu Tracker web {{ version }}{% if newer %} · version {{ newer[0].version }} is available{% endif %}</p>
@@ -20,7 +20,9 @@
   </section>
   {% endif %}
 
-  {% if not fetched %}
+  {% if checking and not fetched %}
+  <p class="muted" role="status">Getting the release notes from GitHub…</p>
+  {% elif not fetched %}
   <p class="error" role="alert">Couldn't get the release notes from GitHub{% if error %} ({{ error }}){% endif %}. They're also on <a href="{{ releases_page() }}" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
   {% endif %}
 

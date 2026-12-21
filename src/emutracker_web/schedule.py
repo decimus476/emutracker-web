@@ -177,7 +177,7 @@ class Schedule:
                 else:
                     self.activity.add("Scheduled run: downloads are still going on, so old versions "
                                       "weren't trimmed today")
-            self._note(last_result=f"{n} entr{'y' if n == 1 else 'ies'} updated" if n else "nothing new")
+            self._note(last_result=f"{n} update{'' if n == 1 else 's'} started" if n else "nothing new")
         finally:
             with self.lock:
                 self.running = ""

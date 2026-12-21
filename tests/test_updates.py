@@ -5,6 +5,8 @@ bar's "New version" link, the Release notes page, and the notes in CHANGELOG.md.
 import _env  # noqa: F401  (first: paths and throwaway folders)
 
 import importlib.util
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -107,9 +109,23 @@ class Pages(unittest.TestCase):
         self.assertIn("Mine", page)
 
     def test_offline(self):
-        with mock.patch.object(T, "get_json", side_effect=OSError("no network")) as get:
+        answer = threading.Event()
+
+        def offline(_url):
+            answer.wait(5)
+            raise OSError("no network")
+        with mock.patch.object(T, "get_json", side_effect=offline) as get:
             page = self.client.get("/release-notes").text          # not fetched yet: tried once now
-        self.assertEqual(get.call_count, 1)
+            self.assertIn("Getting the release notes", page)        # in the background
+            self.assertIn('hx-get="/release-notes"', page)          # the page asks again shortly
+            answer.set()
+            for _ in range(500):
+                if not self.app.state.updates.checking:
+                    break
+                time.sleep(0.01)
+            page = self.client.get("/release-notes", headers={"HX-Request": "true"}).text
+        self.assertEqual(get.call_count, 1)                         # asking again checks nothing
+        self.assertNotIn("hx-get=\"/release-notes\"", page)
         self.assertIn("Couldn't get the release notes from GitHub (no network)", page)
         self.assertIn("https://github.com/decimus476/emutracker-web/releases", page)
 

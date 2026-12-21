@@ -60,8 +60,12 @@ class ReleaseStore:
         with self.lock:
             return self.data.get(self._k(eid, nightly))
 
-    def put(self, eid, nightly, rel, error):
+    def put(self, eid, nightly, rel, error, keep_last=False):
+        """Remember a check's result. keep_last: the check failed, so the release found before
+        (if any) is still the latest known; it stays, with the error beside it."""
         with self.lock:
+            if rel is None and keep_last:
+                rel = (self.data.get(self._k(eid, nightly)) or {}).get("rel")
             self.data[self._k(eid, nightly)] = {"rel": rel, "error": error, "fetched": self.clock()}
             snapshot = json.dumps({k: {"rel": asdict(v["rel"]) if v["rel"] else None,
                                        "error": v["error"], "fetched": v["fetched"]}
@@ -107,11 +111,10 @@ class Checker:
 
     @staticmethod
     def failed(cached):
-        """A check that went wrong (not a retired or manual-download entry, which have no
+        """A check that went wrong, whether or not an earlier one found a release (not a retired or manual-download entry, which have no
         release to find)."""
         err = cached["error"] if cached else ""
-        return bool(cached and not cached["rel"] and err
-                    and not err.startswith(("No longer available", "Manual download")))
+        return bool(err and not err.startswith(("No longer available", "Manual download")))
 
     def retry_failed(self, pairs):
         """Check again, now, every (entry, [nightly flags]) whose last check failed (e.g.
@@ -161,7 +164,7 @@ class Checker:
         """Check one entry's latest release now (in this thread) and remember the result.
         Returns (release or None, error text)."""
         cfg = entry.cfg
-        rel, err = None, ""
+        rel, err, failed = None, "", False
         if cfg.get("retired"):
             err = f"No longer available: {cfg['retired']}"
         elif cfg.get("manual"):
@@ -172,10 +175,11 @@ class Checker:
                 if rel is None:
                     err = "No download links configured"
             except Exception as e:
+                failed = True
                 err = T.github_error(cfg.get("repo", ""), e) if cfg.get("source") == "github" else str(e)
                 log.warning("%s: %s", entry.name, err)
                 self.report(f"{entry.name}: couldn't check the latest release: {err}")
-        self.store.put(entry.id, nightly, rel, err)
+        self.store.put(entry.id, nightly, rel, err, keep_last=failed)
         if rel and not nightly:
             self.check_project(entry)
         return rel, err

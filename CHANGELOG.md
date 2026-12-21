@@ -7,6 +7,19 @@ the web UI shows them (the **New version** link in the top bar, Settings > About
 New changes go under "Unreleased"; before tagging a release,
 `python3 scripts/changelog.py release X.Y.Z` turns that heading into the version and date.
 
+## Unreleased
+
+- Update never fetches a build for another CPU type: a release without one for yours (x86-64, say)
+  no longer offers its ARM64 build instead.
+- A check that fails keeps the release found before it, so an update you know about doesn't
+  disappear from the dashboard.
+- Update all and scheduled runs leave out entries that are no longer available.
+- Downloads: the list says what really happened to older versions (moved, deleted, or none
+  there), that a download waits for a trim, and that one finished just before you paused it is done.
+- **Trim now** works while a download is paused.
+- Settings: the last scheduled run says how many updates it started, not that they all succeeded.
+- The Release notes page opens at once and fetches the notes in the background.
+
 ## 0.3.0 (2026-12-10)
 
 - Built on Emu Tracker 1.11.0.

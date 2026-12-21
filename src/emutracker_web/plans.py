@@ -91,7 +91,8 @@ def _fill(step, backend, store, settings):
     records = ondisk.channel_records(step.entry, backend.root, step.nightly)
     step.have = ", ".join(sorted({r.get("version") or "?" for r in records.values()}))
     if not rel:
-        step.known = False
+        # (nothing to fetch for a retired entry or a manual download, and there never will be)
+        step.known = bool(step.entry.cfg.get("retired") or step.entry.cfg.get("manual"))
         return step
     step.to = rel.version
     if step.names is None:

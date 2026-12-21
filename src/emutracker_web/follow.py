@@ -130,17 +130,17 @@ def status(checker, entry):
             checked = True
             if cached["rel"].date:
                 dates.append(cached["rel"].date)
-        elif checker.failed(cached) and not nightly:
+        if checker.failed(cached) and not nightly:
             problem = cached["error"]
     if checker.busy(entry.id) and not checked:
         return "checking", "Checking…", "Looking for its latest release"
     age = T.days_since(max(dates)) if dates else None
     if age is not None and age > T.INACTIVE_DAYS:
         return "quiet", f"QUIET {age // 365}Y+", f"No new release since {max(dates)}."
-    if checked:
-        return "ok", "Active", f"Latest release {max(dates)}" if dates else ""
     if problem:
         return "failed", "Couldn't check", f"{problem} (tried again in a few minutes)"
+    if checked:
+        return "ok", "Active", f"Latest release {max(dates)}" if dates else ""
     return "", "", ""
 
 

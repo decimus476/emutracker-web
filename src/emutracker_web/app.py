@@ -408,10 +408,11 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     def release_notes(request: Request):
         """What's new: the versions newer than this one (with how to update the container),
         then this version's own notes. GitHub's releases, as the daily check last found them."""
-        if updates.releases is None:
-            updates.check(force=True)                # not fetched yet (or failed): try once now
+        if updates.releases is None and not request.headers.get("hx-request"):
+            updates.check_soon()                     # not fetched yet (or failed): the page asks again
         return page(request, "release_notes.html", title="Release notes", active="",
                     newer=updates.newer(), mine=updates.mine(), fetched=updates.releases is not None,
+                    checking=updates.checking,
                     error=updates.error, render=notes.render, releases_page=releases_page)
 
     @app.get("/settings")
@@ -473,7 +474,7 @@ def create_app(settings, clock=time.time, background=False) -> FastAPI:
     @app.get("/ask/trim")
     def ask_trim(request: Request):
         keep = backend.download_settings()["keep_old"]
-        if sched.running or downloads.any_active():
+        if sched.running or downloads.downloading():
             return ask(request, "Trim old versions later", [], [
                 "Downloads are going on, and they move old versions into _archive. Trim when "
                 "they've finished."], [], no="Close", back="/settings")

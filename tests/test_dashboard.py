@@ -244,6 +244,22 @@ class DashboardTest(CollectionCase):
         self.wait()
         self.assertNotIn(">Failed<", self.tile(self.board(), "PCSX2"))
 
+    def test_a_failed_check_keeps_the_update_found_before(self):
+        self.have("pcsx2", stable={"Windows/app-v1.0-windows-x64.7z": "v1.0"})
+        self.have("dolphin", stable={"Windows/app-v2.0-windows-x64.7z": "v2.0"})
+        self.start()
+        self.checked()
+        self.fetch.answers.update({("PCSX2", False): OSError("timed out"), ("Dolphin", False): OSError("timed out")})
+        for key in ("pcsx2", "dolphin"):
+            self.client.post(f"/check/emulator/{key}", headers={**ORIGIN, **BOARD})
+        self.wait()
+        html = self.board()
+        t = self.tile(html, "PCSX2")
+        self.assertRegex(t, r'class="btn btn-update"[^>]*>Update<')
+        self.assertIn("the last check failed: timed out", t)
+        self.assertIn(">Failed<", self.tile(html, "Dolphin"))        # no update known: the problem shows
+        self.assertIn("Couldn&#39;t check", self.client.get("/follow").text)
+
     def test_retry_needs_origin_and_a_real_entry(self):
         self.start()
         self.assertEqual(self.client.post("/check/emulator/pcsx2").status_code, 403)
