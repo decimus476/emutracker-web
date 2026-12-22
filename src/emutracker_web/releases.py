@@ -46,7 +46,7 @@ class ReleaseStore:
                 r = v.get("rel")
                 rel = T.Release(r["version"], r["key"], [T.Asset(**a) for a in r["assets"]],
                                 notes=r.get("notes", ""), date=r.get("date", ""),
-                                url=r.get("url", "")) if r else None
+                                url=r.get("url", ""), partial=bool(r.get("partial"))) if r else None
                 self.data[k] = {"rel": rel, "error": str(v.get("error", "")),
                                 "fetched": float(v.get("fetched", 0))}
             except (AttributeError, KeyError, TypeError, ValueError):

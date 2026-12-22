@@ -18,6 +18,7 @@ from emutracker_web import icons as icons_mod
 from emutracker_web import plans
 from emutracker_web.app import create_app
 from emutracker_web.backend import DOWNLOAD_DEFAULTS
+from emutracker_web.releases import ReleaseStore
 from emutracker_web.settings import Settings
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -289,6 +290,16 @@ class FollowTest(unittest.TestCase):
         everything = {a.name for a in RELEASE.assets}
         self.assertEqual(plans.wanted_names(RELEASE, s), everything - {"app-2.0-source.tar.gz"})
         self.assertEqual(plans.wanted_names(RELEASE, s, extras=True), everything)
+
+    def test_no_build_for_another_cpu_when_part_of_a_release_is_missing(self):
+        arm = T.Asset("emu-linux-aarch64.AppImage", "https://example.org/a", "Linux", 5)
+        s = {"oses": ["Linux"], "formats": list(T.LINUX_FORMATS), "cpu": ["x64"], "collection": "normal"}
+        path = _env.temp_dir() / "releases.json"
+        for partial, names in ((True, set()), (False, {arm.name})):
+            ReleaseStore(path).put("emulator:rpcs3", False, T.Release("1", "k", [arm], partial=partial), "")
+            rel = ReleaseStore(path).get("emulator:rpcs3", False)["rel"]     # as after a restart
+            self.assertEqual(rel.partial, partial)
+            self.assertEqual(plans.wanted_names(rel, s), names)
 
     def test_download_question_uses_the_choices(self):
         self.save(self.form([("emulator:dolphin", "stable")], os=["Windows", "Linux"],

@@ -68,11 +68,12 @@ def apply_choices(settings):
 def wanted_names(rel, settings, extras=False):
     """The files of a release that "every build" means with the Follow page's choices:
     its OSes, Linux formats and CPU types, by the command line's rules (T.choose_files: a
-    system with no build for your CPU types gets the builds it has). Extras only with
-    extras=True (data hoard)."""
+    system with no build for your CPU types gets the builds it has, unless
+    part of the release couldn't be read). Extras only with extras=True (data hoard)."""
     with CHOICES_LOCK:                   # another thread could change them in between
         apply_choices(dict(settings, collection="hoard" if extras else "normal"))
-        why, _, _ = T.choose_files(rel.assets, list(settings["oses"]), list(settings["formats"]))
+        why, _, _ = T.choose_files(rel.assets, list(settings["oses"]), list(settings["formats"]),
+                                    rel.partial)
     return {a.name for a in rel.assets if not why.get(id(a))}
 
 

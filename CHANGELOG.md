@@ -9,6 +9,12 @@ New changes go under "Unreleased"; before tagging a release,
 
 ## Unreleased
 
+- Built on Emu Tracker 1.12.0: 8 emulators, 10 launchers and 13 tools added to the list.
+- RPCS3: when one of its download pages can't be reached, the files you have from it stay, and
+  no build for another CPU type is downloaded in their place.
+- A busy server no longer throws away a partial download, and a fixed download link that can't
+  be checked for now is no longer downloaded and archived again.
+- Your own entries: if their file is damaged, a copy of it is kept before saving.
 - Update never fetches a build for another CPU type: a release without one for yours (x86-64, say)
   no longer offers its ARM64 build instead.
 - A check that fails keeps the release found before it, so an update you know about doesn't
