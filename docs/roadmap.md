@@ -254,3 +254,7 @@ download but not change Follow, Settings or the token); per-user lock-out and Ch
   this web UI has a new release (checked at start-up and daily; a line in the Activity log), the
   **Release notes** page (what's new, how to update the container, your version's notes;
   Settings > About links it), `CHANGELOG.md` and GitHub releases with its notes from the tag build.
+- [x] **0.4.0** (2026-12-22): on Emu Tracker 1.12.1 (its fixes and the 31 entries added to the list), and
+  the web UI's own fixes from a code review: a failed check keeps the release found before it, Update
+  all leaves out retired entries, the Downloads list says what happened to older versions, Trim now
+  works while a download is paused.
